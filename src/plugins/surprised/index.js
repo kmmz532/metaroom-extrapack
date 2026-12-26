@@ -33,8 +33,8 @@ export default function surprised({ player }) {
         Object.keys(current).length > 0 &&
         Object.entries(current).every(([id, weight]) => getCustomExpression()[id] === weight);
       const apply = () => {
-        current = surpriseWeights(parts(), time, reducedMotion.matches);
-        setCustomExpression(current);
+        setCustomExpression(surpriseWeights(parts(), time, reducedMotion.matches));
+        current = getCustomExpression();
       };
       const isActive = () =>
         getActiveExpression() === 'surprised' ||
@@ -87,16 +87,15 @@ export default function surprised({ player }) {
       // それ以外は expression グループに追加する。対応部位がないアバターでも
       // 無言で項目を消さず、非対応であることをメニュー上に表示する。
       context.hooks.filter('player:expression-items', (items) =>
-        mode() === 'native'
+        native()
           ? items.map((item) => item.id === 'surprised'
             ? { ...item, active: isActive(), run: toggle, hold: breath }
             : item)
           : items
       );
       context.menu.add('expression', () => {
-        const currentMode = mode();
-        if (currentMode === 'native') return [];
-        const supported = currentMode === 'custom';
+        if (native()) return [];
+        const supported = mode() === 'custom';
         return [{
           label: context.t(supported
             ? 'surprised.label'

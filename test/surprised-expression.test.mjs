@@ -18,7 +18,7 @@ const translate = (key) => ({
 }[key] ?? key.split('.').at(-1));
 
 const knownParts = new Set([
-  'a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r',
+  'aa', 'ih', 'ou', 'ee', 'oh', 'blink', 'blink_l', 'blink_r',
   'joy', 'angry', 'sorrow', 'fun',
   'eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide',
   'browUp', 'browDown', 'browSad', 'browAngry',
@@ -81,24 +81,27 @@ function resetExpressionState() {
   setCustomExpression({});
 }
 
-test('驚き顔は目を見開き、眉を上げ、口を丸く開く', () => {
-  const weights = surpriseWeights(new Set(['eyeWide', 'browUp', 'browSad', 'mouthO', 'mouthFrown']));
-  assert.deepEqual(weights, { eyeWide: 1, browUp: 1, mouthO: 0.82 });
-  assert.equal('browSad' in weights, false);
-  assert.equal('mouthFrown' in weights, false);
+test('驚き顔は目を見開き、困り眉にして、開いた口を震わせる', () => {
+  const parts = new Set(['eyeWide', 'browUp', 'browSad', 'mouthO', 'mouthFrown']);
+  const [a, b] = [0, 0.13].map((time) => surpriseWeights(parts, time));
+  assert.equal(a.eyeWide, 1);
+  assert.equal(a.browSad, 1);
+  assert.equal('browUp' in a, false); // 上げた眉を混ぜると、困り眉の形が打ち消される
+  assert.ok(a.mouthO > 0 && Math.abs(a.mouthO + a.mouthFrown - 1) < 1e-9);
+  assert.notEqual(a.mouthO, b.mouthO);
+  assert.deepEqual(surpriseWeights(new Set(['browUp'])), { browUp: 1 });
 });
 
 test('mouthO がないモデルでは mouthOpen を使う', () => {
-  assert.deepEqual(surpriseWeights(new Set(['eyeWide', 'mouthOpen'])), {
-    eyeWide: 1,
-    mouthOpen: 0.78
-  });
+  assert.ok(surpriseWeights(new Set(['mouthOpen'])).mouthOpen > 0);
 });
 
-test('標準の驚き Expression を優先し、なければ利用可能な部位で合成する', () => {
-  assert.equal(surpriseMode(new Set(['eyeWide', 'mouthO']), true), 'native');
-  assert.equal(surpriseMode(new Set(['eyeWide', 'browUp', 'mouthO']), false), 'custom');
-  assert.equal(surpriseMode(new Set(['browSad', 'mouthFrown']), false), null);
+test('口を動かせるなら合成し、なければ標準の驚き、それもなければ目と眉だけで合成する', () => {
+  assert.equal(surpriseMode(new Set(['eyeWide', 'mouthO']), true), 'custom');
+  assert.equal(surpriseMode(new Set(['mouthOpen']), false), 'custom');
+  assert.equal(surpriseMode(new Set(['browSad']), true), 'native');
+  assert.equal(surpriseMode(new Set(['browSad']), false), 'custom');
+  assert.equal(surpriseMode(new Set(['mouthFrown']), false), null);
 });
 
 test('pixel・voxel相当のVRM表情を読み込み、実際のCore表情メニューに驚きを出す', () => {
@@ -111,11 +114,13 @@ test('pixel・voxel相当のVRM表情を読み込み、実際のCore表情メニ
     assert.equal(item.disabled, false);
     item.run();
     assert.equal(getActiveExpression(), CUSTOM_EXPRESSION);
-    assert.deepEqual(getLocalExpressionInput().face, {
-      eyeWide: 1,
-      browUp: 1,
-      mouthTriangle: 0.82
-    });
+    const { face } = getLocalExpressionInput();
+    assert.equal(face.eyeWide, 1);
+    assert.equal(face.browSad, 1);
+    assert.equal(face.browUp ?? 0, 0);
+    assert.ok(face.mouthO > 0);
+    menu.host.hooks.emit('player:update', 0.13);
+    assert.notEqual(getLocalExpressionInput().face.mouthO, face.mouthO);
     item.run();
     assert.equal(getActiveExpression(), null);
   } finally {
@@ -142,47 +147,29 @@ test('表情モーフがないアバターでも項目を隠さず非対応と�
   }
 });
 
-test('ネイティブ驚き表情はCore標準項目を使い、重複項目を作らない', () => {
-  const menu = createExpressionMenu(new Set([...knownParts, 'surprised']));
-  try {
-    const children = menu.expressionItem.children();
-    const items = children.filter((candidate) => candidate.id === 'surprised');
-    assert.equal(items.length, 1);
-    items[0].run();
-    assert.equal(getActiveExpression(), 'surprised');
-  } finally {
-    menu.disposePlayerMenu();
-    menu.host.dispose();
-    resetExpressionState();
+test('標準の驚きを持つアバターでも項目は1つで、口を動かせるなら合成の表情を使う', () => {
+  for (const [parts, active] of [[[...knownParts, 'surprised'], CUSTOM_EXPRESSION], [['surprised'], 'surprised']]) {
+    const menu = createExpressionMenu(new Set(parts));
+    try {
+      const items = menu.expressionItem.children().filter(({ id, label }) => id === 'surprised' || label === '驚き');
+      assert.equal(items.length, 1);
+      items[0].run();
+      assert.equal(getActiveExpression(), active);
+      items[0].run();
+      assert.equal(getActiveExpression(), null);
+    } finally {
+      menu.disposePlayerMenu();
+      menu.host.dispose();
+      resetExpressionState();
+    }
   }
 });
 
-test('驚きの口は自然に動き、低モーションでは振幅を抑える', () => {
-  const parts = new Set(['mouthO']);
-  const still = surpriseWeights(parts, 0, false).mouthO;
-  const breathing = surpriseWeights(parts, 0.35, false).mouthO;
-  const reduced = surpriseWeights(parts, 0.35, true).mouthO;
-  assert.ok(breathing > still);
-  assert.ok(reduced > still);
-  assert.ok(reduced < breathing);
-});
-
-test('標準のpixel・voxelが持つmouthTriangleを驚きの口に使う', () => {
-  const parts = new Set(['eyeWide', 'browUp', 'mouthTriangle', 'mouthFrown']);
-  assert.deepEqual(surpriseWeights(parts), {
-    eyeWide: 1,
-    browUp: 1,
-    mouthTriangle: 0.82
-  });
-  assert.equal(surpriseMode(parts, false), 'custom');
-});
-
-test('mouthTriangle も低モーション設定で穏やかに呼吸する', () => {
-  const parts = new Set(['mouthTriangle']);
-  const still = surpriseWeights(parts, 0, false).mouthTriangle;
-  const normal = surpriseWeights(parts, 0.35, false).mouthTriangle;
-  const reduced = surpriseWeights(parts, 0.35, true).mouthTriangle;
-  assert.ok(normal > still);
-  assert.ok(reduced > still);
-  assert.ok(reduced < normal);
+test('低モーションの設定では、口の震えを小さくする', () => {
+  const swing = (reduced) => {
+    const values = Array.from({ length: 60 }, (_, i) => surpriseWeights(new Set(['mouthO']), i / 30, reduced).mouthO);
+    return Math.max(...values) - Math.min(...values);
+  };
+  assert.ok(swing(true) > 0);
+  assert.ok(swing(true) < swing(false) / 2);
 });

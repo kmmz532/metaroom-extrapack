@@ -1,21 +1,19 @@
-// 「驚き」は恐怖や困り顔ではなく、目を見開き、眉を上げ、口を開く。
-// 付属VRM（pixel / voxel）は mouthTriangle を使う。対応する標準表情があればそちらを優先する。
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+// 「驚き」は、目を見開き、困り眉にして、開いた口を震わせる。
+// 口の部品があるアバターでは、口を動かせる合成の表情を使い、なければアバターが持つ標準の驚きを使う
+import { scaredBrows } from 'metaroom/avatar/scared-brows.js';
+import { scaredMouth } from 'metaroom/avatar/scared-mouth.js';
 
 export function surpriseWeights(parts, time = 0, reduced = false) {
-  const weights = {};
-  if (parts.has('eyeWide')) weights.eyeWide = 1;
-  if (parts.has('browUp')) weights.browUp = 1;
-  // 口はへの字にせず、開いた形を保ったまま、ごく小さく呼吸させる。
-  const breath = Math.sin(time * Math.PI * 2 / 1.4) * (reduced ? 0.012 : 0.045);
-  const mouth = clamp(0.82 + breath, 0.76, 0.88);
-  if (parts.has('mouthO')) weights.mouthO = mouth;
-  else if (parts.has('mouthTriangle')) weights.mouthTriangle = mouth;
-  else if (parts.has('mouthOpen')) weights.mouthOpen = clamp(0.78 + breath, 0.72, 0.84);
-  return weights;
+  const has = (id) => parts.has(id);
+  return {
+    ...(has('eyeWide') && { eyeWide: 1 }),
+    ...scaredBrows({ lift: 1, has }),
+    ...scaredMouth({ open: 0.72, time, tremble: reduced ? 0.3 : 1, has })
+  };
 }
 
 export function surpriseMode(parts, native) {
+  if (parts.has('mouthO') || parts.has('mouthOpen')) return 'custom';
   if (native) return 'native';
-  return ['eyeWide', 'browUp', 'mouthO', 'mouthTriangle', 'mouthOpen'].some((id) => parts.has(id)) ? 'custom' : null;
+  return ['eyeWide', 'browUp', 'browSad'].some((id) => parts.has(id)) ? 'custom' : null;
 }
