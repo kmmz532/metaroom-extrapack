@@ -64,6 +64,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
   };
   const character = createCharacter({
     hipY: () => (ref?.controller?.rig ? rigHipY(ref.controller.rig, ref.height) : 0.78),
+    body: () => ({ rig: ref?.controller?.rig, root: ref?.actor || ref?.root }),
     resolveEmote: (emote, params) => player.resolveEmote?.(emote, params),
     onStep,
     movement: {
