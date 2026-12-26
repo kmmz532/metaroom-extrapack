@@ -3,19 +3,12 @@
 // ここでは、行き先までの経路を移動の入力に変えることと、アバターの表示を扱う。行き先は呼び出し側が決める
 import * as THREE from 'three';
 import { dampHeading, wrapAngle, dampSpeed } from 'metaroom/util.js';
-import { createDefaultAvatar } from '@metaroom/avatar/avatar-convert.js';
-import { prepareRemoteAvatar } from '@metaroom/avatar/avatar-remote.js';
-import { createAvatarTextures } from '@metaroom/avatar/avatar-textures.js';
-import { createControllerFactory } from 'metaroom/avatar/avatar-controller.js';
-import { createDefaultAvatars } from 'metaroom/avatar/default-avatars.js';
-import { createAppearanceProvider } from 'metaroom/avatar/appearance-model.js';
-import { createOverheadAnchor } from 'metaroom/avatar/overhead-anchor.js';
-import { headLookToward, rigHipY } from 'metaroom/avatar/pose.js';
+import { headLookToward } from 'metaroom/avatar/pose.js';
 import { clearLine, findPath, freeSpotNear, safeGlideStep, START_CLEARANCE } from './path.js';
-import { avatarPartPosition } from 'metaroom/player/view-camera.js';
 import { seatFront } from 'metaroom/player/sitting.js';
 import { AvatarEntity, roomAvatarCollision } from 'metaroom/player/avatar-entity.js';
 import { createCharacter, worldMove } from 'metaroom/player/character.js';
+import { createCharacterAvatar } from 'metaroom/player/character-avatar.js';
 
 import { SPEEDS, CROUCH_SPEED } from 'metaroom/player/movement.js';
 
@@ -30,15 +23,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turn = (from, to) => wrapAngle(to - from);
 
 export function createBody({ id, scene, camera, player, renderer, models, appearance, onStep, expressionFor = () => ({}), hooks = null, registries = null }) {
-  const textures = createAvatarTextures({ anisotropy: () => renderer.capabilities.getMaxAnisotropy() });
-  // AI仲間は通常プレイヤーとは別のアバタープールを持つため、衣装の初期状態も独立して適用する。
-  // カスタマイズプラグインが未登録でも、VRM定義の標準衣装だけは必ず反映する。
-  const fallbackAppearance = createAppearanceProvider(() => {});
-  const avatars = createDefaultAvatars({
-    models,
-    appearance: () => appearance?.() ?? fallbackAppearance,
-    prepare: () => ({ textures, anisotropy: renderer.capabilities.getMaxAnisotropy() })
-  });
+  const avatar = createCharacterAvatar({ models, parent: scene, renderer, player, appearance: () => appearance?.() });
   let steering = null; // 今のフレームの { intent, boxes, bounds }
   // 決められた位置への演出移動も、壁・家具・部屋境界の衝突判定を通す。
   const glide = {
@@ -63,13 +48,10 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     }
   };
   const character = createCharacter({
-    hipY: () => (ref?.controller?.rig ? rigHipY(ref.controller.rig, ref.height) : 0.78),
-    body: () => ({ rig: ref?.controller?.rig, root: ref?.actor || ref?.root }),
     resolveEmote: (emote, params) => player.resolveEmote?.(emote, params),
     onStep,
     movement: {
       radius: RADIUS,
-      avatarHeight: () => ref?.height ?? 1.56,
       world: {
         ceiling: Infinity,
         clampToRoom(at) {
@@ -118,8 +100,6 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     entity,
     avatarEntity: entity
   };
-  let ref = null;
-  let request = 0;
   let path = null;
   let planAge = Infinity;
   let failedGoal = null; // 経路が見つからなかった行き先
@@ -137,63 +117,11 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
   function sit(seat){if(sitting.state.active)return false;requestedSeat=seat;seatBlocked=0;path=null;planAge=Infinity;return true;}
   function seatStatus(){return sitting.state.phase==='seated'?'done':requestedSeat||sitting.state.active?'running':'failed';}
 
-
-  const createController = createControllerFactory(player);
-
-  function createBox() {
-    const { root, parts } = createDefaultAvatar();
-    const actor = new THREE.Group();
-    actor.add(root);
-    return {
-      root,
-      actor,
-      rig: parts,
-      height: 1.56,
-      controller: createController({ root, actor, rig: parts, height: 1.56 }),
-      release() {
-        actor.removeFromParent();
-        actor.traverse((node) => {
-          node.geometry?.dispose();
-          node.material?.dispose();
-        });
-      }
-    };
-  }
-  function discard(avatar) {
-    (avatar.actor || avatar.root).removeFromParent();
-    avatar.release();
-  }
-
   // 読み込めたときだけ差し替える。model が null なら箱型のアバターにする
-  async function setAvatar(model,custom=null, beforeCommit = null) {
-    const ticket = ++request;
-    let next;
-    if (model) {
-      next = await avatars.acquire(model);
-      try {
-        await next.customize(custom);
-        prepareRemoteAvatar(next, { createController });
-        next.overhead = createOverheadAnchor(next.root, next.rig, next.height);
-        // 表示した瞬間に描画が止まらないよう、参加者のアバターと同じ準備を済ませる。終わるまでは前の姿のまま表示する
-        const actor = next.actor || next.root;
-        actor.visible = false;
-        scene.add(actor);
-        await player.avatar?.prepare?.(actor);
-      } catch (error) {
-        discard(next);
-        throw error;
-      }
-    } else next = createBox();
-    try {
-      if (ticket !== request || (beforeCommit && !(await beforeCommit())) || ticket !== request) { discard(next); return false; }
-    } catch (error) { discard(next); throw error; }
-    ref?.release();
-    ref = next;
-    const actor = ref.actor || ref.root;
-    actor.visible = false;
-    scene.add(actor);
-    record.avatarHeight = ref.height;
-    record.rightHand = ref.controller?.rig?.rightHand ?? null;
+  async function setAvatar(model, custom = null, beforeCommit = undefined) {
+    if (!(await avatar.show(model, { custom, wanted: beforeCommit }))) return false;
+    record.avatarHeight = avatar.ref.height;
+    record.rightHand = avatar.ref.controller?.rig?.rightHand ?? null;
     return true;
   }
 
@@ -354,7 +282,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     // 動作の ID・時刻と体の状態は character のものを使う（終わった動作は送らない）
     record.action = { blink: true, look: [0, 0], ...intent.action, ...entity.action() };
 
-    const shown = ref && (ref.actor || ref.root);
+    const { ref, object: shown } = avatar;
     if (!shown) return;
     // カメラが体の中に入るときは描かない
     shown.visible = visible && record.action.concealed !== true && !(camera && distance(camera.position, position) < 0.45);
@@ -377,7 +305,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     intent.present?.(record.action, { heading: record.heading, expressive: intent.expressive !== false });
     // 怖がる表情など、状況による表情。送らずに、それぞれの画面で動作から求める
     entity.render(ref, dt, { ...record.action, ...expressionFor(record.action, ref.controller.expressionTargets ?? new Map(), dt) });
-    for (const material of ref.animatedMaterials ?? []) material.update(dt);
+    avatar.update(dt);
   }
 
   return {
@@ -387,21 +315,14 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     setAvatar,
     sit,stand,seatStatus,
     get seat(){return requestedSeat??(sitting.state.active?sitting.state.seat:null);},
-    get customization(){return ref?.customization??null;},
+    get customization(){return avatar.ref?.customization??null;},
     update,
     follow,
     pose: () => entity.pose(),
-    isVisible: () => Boolean(ref) && visible,
-    viewTarget() {
-      if (!ref || !visible) return null;
-      const { rig, height } = ref;
-      const actor = ref.actor || ref.root;
-      const head = actor.getWorldPosition(new THREE.Vector3());
-      const baseY = head.y;
-      head.y += height * .9;
-      return { head, baseY, height, heading: actor.rotation.y, partPosition: part => avatarPartPosition(rig, height, part) };
-    },
+    isVisible: () => Boolean(avatar.ref) && visible,
+    viewTarget: () => (visible ? avatar.viewTarget() : null),
     overhead(target) {
+      const { ref } = avatar;
       if (!ref || !visible) return null;
       if (ref.overhead) return ref.overhead(target);
       target.copy(position);
@@ -412,12 +333,10 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
       visible = false;
       requestedSeat=null;entity.reset();
       placed = false;
-      if (ref) (ref.actor || ref.root).visible = false;
+      if (avatar.object) avatar.object.visible = false;
     },
     dispose() {
-      request++;
-      ref?.release();
-      ref = null;
+      avatar.dispose();
       entity.dispose();
     }
   };
