@@ -29,6 +29,7 @@ import { createBallPlay } from './ball-play.js';
 import { CompanionProfile } from './profile.js';
 import { createStyle, DEFAULT_STYLE, ROAM_RADIUS, STYLES } from './style.js';
 import { openCustomizeDialog } from 'metaroom/plugins/avatar-customize/dialog.js';
+import { avatarPartPosition } from 'metaroom/player/view-camera.js';
 import { chooseSeat, nearbySeats, readSeatOrder, sequenceRequest } from './seating.js';
 import { answersChoice, buildConversationMessages, choiceOptions, wantsAction, worldQuestion } from './conversation.js';
 import en_us from './lang/en_us.json' with { type: 'json' };
@@ -959,7 +960,8 @@ export default function aiCompanion({ avatars = [], seats=()=>[], balls=()=>[], 
         const watched = reacting ?? friend;
         if (reacting) intent.face = watched.position;
         const look = watched.id === (mp.selfId() ?? 'local')
-          ? player.avatar.overhead?.(head) ?? head.copy(player.group.position).setY(player.avatar.height)
+          ? avatarPartPosition(player.avatar.bones, player.avatar.height, 'face') ??
+            head.copy(player.group.position).add({ x: 0, y: player.avatar.height * 0.9, z: 0 })
           : head.set(watched.position.x, (watched.position.y ?? 0) + (watched.height ?? 1.6) * 0.9, watched.position.z);
         body.update(dt, intent, world, look);
         for (const key of intent.say ?? []) say(t(`aiCompanion.say.${key}`), moodOf(key));
