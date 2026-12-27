@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approachCap, createDoorApproach } from '../src/plugins/which-shoji/approach.js';
+import { approachCap, createDoorApproach, DOOR_PROMPT_RANGE } from '../src/plugins/which-shoji/approach.js';
 import { createPassage } from '../src/plugins/which-shoji/passage.js';
 
 // Triggering the door from a distance must walk to the standing point in
@@ -134,4 +134,8 @@ test('door approach can be cancelled and arrives immediately when already there'
   approach.start({ target: { x: -5.15, z: -2.4 }, arrive: timedOut => { arrivals++; assert.equal(timedOut, false); } });
   assert.equal(arrivals, 1, 'already at the door: no walk needed');
   assert.equal(approach.active(), false);
+});
+
+test('door prompt only appears near the door, not across the lobby', () => {
+  assert.ok(DOOR_PROMPT_RANGE <= 2.5, `prompt range ${DOOR_PROMPT_RANGE}m`);
 });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ambientLight, hotelRoomLightScale } from '../src/plugins/night-hotel/api/sound.js';
 import { shojiLighting } from '../src/rooms/which-shoji/lighting.js';
+import { HOTEL_AMBIENT } from '../src/plugins/night-hotel/api/atmosphere.js';
 
 test('ordinary hotel rooms receive a modest lighting lift', () => {
   const base = {
@@ -48,4 +49,9 @@ test('hotel rooms are never pitch black, even after the threat breaks them', () 
   // Absolute light in the darkest hotel state still reads as a dim room,
   // not darkness: ambient base ~6-7.8 (x1.15) times the broken floor.
   assert.ok(ambientLight('bedroom', 1) * hotelRoomLightScale({ broken: true }) > 1.4);
+});
+
+test('hotel-wide fill sits halfway between unsuppressed and the dark suppression', () => {
+  // Scene hemisphere is 1.9 unsuppressed (too bright); .32 was too dark.
+  assert.ok(HOTEL_AMBIENT > 0.6 && HOTEL_AMBIENT < 1.1, `HOTEL_AMBIENT ${HOTEL_AMBIENT}`);
 });

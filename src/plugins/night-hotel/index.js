@@ -1,5 +1,5 @@
 import { GLOW_COLOR, GLOW_RANGE, addGlowTime, glowIntensity } from './api/glowstick.js';
-import { createHorrorAtmosphere } from './api/atmosphere.js';
+import { createHorrorAtmosphere, HOTEL_AMBIENT } from './api/atmosphere.js';
 import { perceivedPhase, junctionBacktrack } from './game.js';
 import { SHARED_RUN, SharedHotelRun } from './shared-run.js';
 import { createStamina, EXHAUSTION_ACTION, createStaminaMeter, registerSlotKeys, createHostWatch, failureFrame, assistProgress, clearApproach, directAssist, shortApproach, createStageActor, createSpectatorView, createFearExpression, fearLevel, fearPose, anxiousGaze, playExhaustion, ease } from './api/index.js';
@@ -146,7 +146,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
       // leaves the room and the roof or a wall is cut away.
       const background = new THREE.Color(0x100c0b);
       const fog = new THREE.FogExp2(0x100c0b, 0.065);
-      const atmosphere = createHorrorAtmosphere(scene, { background, fog });
+      const atmosphere = createHorrorAtmosphere(scene, { background, fog, ambient: HOTEL_AMBIENT });
       const flashlight = new THREE.SpotLight(0xfff0cd, 22, 12, 0.38, 0.7, 1.7);
       flashlight.visible = false;
       scene.add(flashlight, flashlight.target);

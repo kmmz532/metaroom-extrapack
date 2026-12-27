@@ -3,6 +3,13 @@
 // owns the scene, and leaving either restores the correct remaining profile.
 const scenes = new WeakMap();
 
+// Hotel-wide fill light. Suppressing the scene hemisphere (1.9) to .32 made
+// the hotel far darker than the old unsuppressed look; .85 sits about
+// halfway between the two in perceived brightness, so rooms read clearly
+// without washing out the horror mood. Which Shoji passes its own darker
+// value and is unaffected.
+export const HOTEL_AMBIENT = .85;
+
 export function createHorrorAtmosphere(scene, { background, fog, ambient = .32 }) {
   const profile = { background, fog, ambient };
   const apply = state => {

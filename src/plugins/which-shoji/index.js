@@ -21,7 +21,7 @@ import { DISPLAY_POT_SLOT } from '../../rooms/which-shoji/display-pot.js';
 import { isContainer, searchInteraction, searchNode } from '../../rooms/which-shoji/container-contents.js';
 import { visitShojiReception } from './entry.js';
 import { createPassage } from './passage.js';
-import { createDoorApproach } from './approach.js';
+import { createDoorApproach, DOOR_PROMPT_RANGE } from './approach.js';
 import { threatWarningSound } from '../night-hotel/api/sound.js';
 import { slideUrl } from './sound.js';
 import { ENTRANCE_OPENING_X } from '../../rooms/which-shoji/entrance.js';
@@ -394,21 +394,21 @@ export default function whichShoji({ entrance }) {
         prepare: passage.leave(world.entrance, INSIDE, INSIDE_DOOR), finish: passage.arrive(outer, RETURN) });
       const finish = leave('which-shoji-exit', world.exitAnchor,
         () => Boolean(run?.ready));
-      // The same door prompt from further away: walk to the door first,
-      // then start the portal. Within reach the portal's own prompt wins
-      // and starts the passage immediately, as before.
+      // The door prompt, only near the door (DOOR_PROMPT_RANGE): walk to
+      // the standing point first, then start the portal. Within reach the
+      // portal's own prompt wins and starts the passage immediately.
       context.register('interactable', 'which-shoji-door-approach', {
         action() {
           if (doorApproach.active() || portal.isUsing()) return null;
           if (portal.room() === OUTER_ROOM) return {
-            target: GATE, reach: 9, approach: false,
+            target: GATE, reach: DOOR_PROMPT_RANGE, approach: false,
             verb: t('shoji.enter'), name: 'Which Shoji',
             available: () => portal.canApproach('which-shoji-entrance'),
             run: () => startDoorApproach('which-shoji-entrance', OUTSIDE,
               Math.atan2(DOOR.x - OUTSIDE.x, DOOR.z - OUTSIDE.z))
           };
           if (active() && currentRoom() === 0) return {
-            target: ENTRY, reach: 9, approach: false,
+            target: ENTRY, reach: DOOR_PROMPT_RANGE, approach: false,
             verb: t('shoji.leave'), name: entrance.name,
             available: () => portal.canApproach('which-shoji-back'),
             run: () => startDoorApproach('which-shoji-back', INSIDE,

@@ -19,6 +19,11 @@
 //   approach.update(dt)                 // from a movement controller
 //   approach.cancel()                   // manual input, posture change, ...
 
+// How far from the door its enter/leave prompt may appear. This matches
+// the ordinary approach range of other interactables: the prompt must not
+// show from across the lobby, only when the visitor is near the door.
+export const DOOR_PROMPT_RANGE = 2.5;
+
 // Seconds allowed for the walk: the expected walking time plus slack,
 // never so long that a blocked walk feels like a hang.
 export function approachCap(distance, speed = 2.15) {
