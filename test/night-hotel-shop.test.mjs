@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, heartsOf, inventoryOf, isEliminated, validSnapshot, CLOSET_PRESSURE, closetCode } from '../src/plugins/night-hotel/game.js';
-import { PRICES, canCarry, drawerCoins, isSold, markSold, shopGoods, validInventory } from '../src/plugins/night-hotel/shop.js';
+import { createRun, cupboardMask, heartsOf, inventoryOf, isEliminated, validSnapshot, CLOSET_PRESSURE, closetCode } from '../src/plugins/night-hotel/game.js';
+import { PRICES, canCarry, drawerCoins, cupboardCoins, isSold, markSold, shopGoods, validInventory } from '../src/plugins/night-hotel/shop.js';
 import { refusal } from '../src/plugins/night-hotel/shop-view.js';
 import { planRoom, shopStock, isShopRoom, isChaseRoom, CHECKPOINTS } from '../src/rooms/night-hotel/room-plan.js';
 
@@ -149,6 +149,32 @@ test('the new items appear in rooms without crowding out the old ones', () => {
   }
   assert.ok(found.watch > 100 && found.salt > 30);
   assert.ok(found.lighter > found.watch && found.lockpick > found.salt * 5);
+});
+
+test('a corridor cupboard opens, gives its coins once, and stays as left', () => {
+  const seed = seeds.find((value) => cupboardCoins(value, 6, 1));
+  const run = createRun(seed, 'host');
+  at(run, 6);
+  assert.deepEqual(run.act('host', 'cupboard', 1), { coins: cupboardCoins(seed, 6, 1) });
+  assert.equal(cupboardMask(run.state, 6), 2);
+  assert.equal(run.act('host', 'cupboard', 1), false);
+  assert.equal(run.act('host', 'cupboard-close', 1), true);
+  assert.equal(cupboardMask(run.state, 6), 0);
+  // Reopening an already-searched cupboard gives nothing again.
+  assert.equal(run.act('host', 'cupboard', 1), true);
+  assert.equal(run.state.coins, cupboardCoins(seed, 6, 1));
+  assert.ok(validSnapshot(run.snapshot()));
+  // Cupboards only exist in corridor rooms.
+  assert.equal(run.act('host', 'cupboard', 0, 5), false);
+});
+
+test('an empty cupboard says so once, instead of silently giving nothing', () => {
+  const seed = seeds.find((value) => !cupboardCoins(value, 6, 0));
+  const run = createRun(seed, 'host');
+  at(run, 6);
+  assert.deepEqual(run.act('host', 'cupboard', 0), { empty: true, cupboard: true });
+  assert.equal(run.act('host', 'cupboard-close', 0), true);
+  assert.equal(run.act('host', 'cupboard', 0), true);
 });
 
 test('an empty drawer says so once, instead of silently giving nothing', () => {
