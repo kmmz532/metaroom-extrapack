@@ -52,6 +52,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
     id: TOPIC,
     requires: ['portal', 'audio', 'multiplayer'],
     optional: ['ai-companion', 'command'],
+    hooks: ['hotel:light-command'],
     setup(context) {
       const { render: { scene, camera }, player, hooks, t } = context;
       const portal = context.plugin('portal');

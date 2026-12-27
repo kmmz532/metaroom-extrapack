@@ -58,6 +58,7 @@ export default function aiCompanion({ avatars = [], seats=()=>[], balls=()=>[], 
   return {
     id: ID,
     requires: ['chat', 'multiplayer'],
+    hooks: ['ai-companion:expression'],
     setup(context) {
       const { t, hooks, player, ui: { showToast } } = context;
       const appearance = () => hooks.applyFilters('avatar:appearance', null);
