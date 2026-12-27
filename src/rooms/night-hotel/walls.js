@@ -50,9 +50,9 @@ export function planRugs(layout,width,depth,obstacles){
 }
 export function buildRug(parent,palette,width,depth,z=0){
  const rug=new THREE.Group();rug.position.z=z;parent.add(rug);
- architecturalBox(rug,palette.carpet,0,.006,0,width-.008,.012,depth-.008,CARPET_TILE);
+ architecturalBox(rug,palette.carpet,0,.006,0,width,.012,depth,CARPET_TILE);
  const edge=.055;
- const border=(x,z,w,d)=>architecturalBox(rug,palette.rugBorder,x,.012,z,w,.008,d);
+ const border=(x,z,w,d)=>architecturalBox(rug,palette.rugBorder,x,.014,z,w,.004,d);
  for(const side of [-1,1]){
   border(side*(width-edge)/2,0,edge,depth);
   border(0,side*(depth-edge)/2,width-2*edge,edge);

@@ -142,7 +142,7 @@ test('door trim geometry is shared locally but not disposed by another room',asy
  const group=new THREE.Group(),other=new THREE.Group();
  const a=createDoor(group,palette,{label:''}),b=createDoor(other,palette,{label:''});
  const geometry=a.frame.children[0].geometry;
- assert.equal(geometry,a.frame.children.find(n=>n.isMesh&&n.position.x===.67&&n.position.y===1.17).geometry);
+ assert.equal(geometry,a.frame.children.find(n=>n.isMesh&&n.position.x===-a.frame.children[0].position.x&&n.position.y===a.frame.children[0].position.y).geometry);
  assert.notEqual(geometry,b.frame.children[0].geometry);
  let disposed=0;geometry.addEventListener('dispose',()=>disposed++);
  disposeHotel([other],palette);assert.equal(disposed,0);
