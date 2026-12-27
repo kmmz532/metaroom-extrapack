@@ -152,7 +152,7 @@ export function createRun(seed, leader, start = 1, attempt = 0, difficulty = 'cl
     if (member[3] && random() < .15) { heal(member); return { bandage: true }; }
     const coins = Math.min(MAX_COINS - state.coins, drawerCoins(state.seed, room, index));
     state.coins += coins;
-    return coins ? { coins } : null;
+    return coins ? { coins } : { empty: true };
   }
   function buy(member, room, index) {
     const item = shopGoods(state.seed, room, rulesFor(difficultyOf(state)).hearts > 0).find(goods => goods.index === index);

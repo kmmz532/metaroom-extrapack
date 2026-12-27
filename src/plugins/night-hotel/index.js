@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { createRun, heartsOf, MAX_PLAYERS, othersClosetMoves, isEliminated, livingMembers, difficultyOf, searchHintDelay, warningTime, threatStartRoom, passageIsOpen, checkpointDoorClosed, openedDrawers, firstRoom, checkpoint, checkpointsFor, underBed, threatPosition, closetCode, closetIndex, closetRoom, isClosetHidden, lockpickCount, lockpickTaken, keyAccessible, sideState, sideOpen, sideKeyTaken, sideUnlocked, underDesk, inventoryOf, chestOpen, roomUnpowered, lootAccessible, stillness, threatExposes, isChasePhase, chasePosition, hasRoomBit, circuitOn, finaleCount, finaleReady, objectiveReady, FINALE_CIRCUITS, CHASE_MIN_SPEED, CHASE_CROUCH_SPEED } from './game.js';
 import { doorNumber, planRoom, ROOM_COUNT, roomPositions, isChaseRoom, isShopRoom } from '../../rooms/night-hotel/room-plan.js';
 import { createDoor, createPalette, disposeHotel, doorHandleAt } from '../../rooms/night-hotel/index.js';
-import { createHotelSound, ambientAnchor, ambientLight, threatWarningLight, threatWarningSound } from './api/sound.js';
+import { createHotelSound, ambientAnchor, ambientLight, hotelRoomLightScale, threatWarningSound } from './api/sound.js';
 import { createFlashlight, createRemoteBeams } from '../../rooms/night-hotel/flashlight.js';
 import { createSurfaceView } from 'metaroom/ui/surface-view.js';
 import { slotGrid, tabbedView } from './api/views.js';
@@ -311,12 +311,11 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if (focusIndex >= 0) content.querySelectorAll('.hotel-shop-goods button')[focusIndex]?.focus({ preventScroll: true });
       }
       // Only the host knows the outcome of a search or a purchase, so it tells the member.
-      function receiveFind({ coins, bandage, bought }) {
+      function receiveFind({ coins, bandage, bought, empty }) {
         if (bought === 'battery') battery = Math.min(100, battery + 45);
         if (bought === 'glowstick') glowTime = addGlowTime(glowTime);
-        const cue = bought === 'glowstick' ? 'glow-stick' : 'pickup';
-        sound.play(cue, 0.6);
-        context.ui.showToast(bought ? t('hotel.shop.bought', { item: t('hotel.' + bought) }) : bandage ? t('hotel.foundBandage') : t('hotel.foundCoins', { count: coins }));
+        if (!empty) sound.play(bought === 'glowstick' ? 'glow-stick' : 'pickup', 0.6);
+        context.ui.showToast(empty ? t('hotel.drawerEmpty') : bought ? t('hotel.shop.bought', { item: t('hotel.' + bought) }) : bandage ? t('hotel.foundBandage') : t('hotel.foundCoins', { count: coins }));
         if (bought && context.ui.dialog.isDialogOpen('night-hotel-shop')) openShop();
       }
       context.menu.add('tools', () => [{ label: t('hotel.exit'), icon: 'door-open', order: 35, visible: inHotel, run: () => leave() }]);
@@ -1641,8 +1640,15 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
               if (d < 12 && (!nearestRattle || d < nearestRattle.distance)) nearestRattle = { at, distance: d, vibration, kind: fixture.kind };
             }
           }
-          const flicker = hasRoomBit(s.broken,n) ? 0 : isChasePhase(s.phase)&&isChaseRoom(n)? .72+.20*Math.sin(clock*6+n): threatened && s.phase === 'warning' ? threatWarningLight(rooms[s.room-1]?.plan.threat,clock,reducedMotion.matches) :
-            threatened && s.phase === 'passing' ? 0.07 : threatened && perceivedPhase(s) === 'rebound' ? 0.25 : roomUnpowered(s,candidate.plan,n) ? 0.16 : 1;
+          const flicker = hotelRoomLightScale({
+            broken: hasRoomBit(s.broken,n),
+            chase: isChasePhase(s.phase) && isChaseRoom(n),
+            warning: threatened && s.phase === 'warning',
+            passing: threatened && s.phase === 'passing',
+            rebound: threatened && perceivedPhase(s) === 'rebound',
+            unpowered: roomUnpowered(s,candidate.plan,n),
+            clock, room: n, threatKind: rooms[s.room-1]?.plan.threat, reducedMotion: reducedMotion.matches
+          });
           if(candidate.powerPanel){
             const dark=roomUnpowered(s,candidate.plan,n);
             candidate.powerPanel.ledMat.color.setHex(dark?0xbf573d:0x8ba58b);

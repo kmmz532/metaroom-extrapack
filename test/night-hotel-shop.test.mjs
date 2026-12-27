@@ -150,3 +150,13 @@ test('the new items appear in rooms without crowding out the old ones', () => {
   assert.ok(found.watch > 100 && found.salt > 30);
   assert.ok(found.lighter > found.watch && found.lockpick > found.salt * 5);
 });
+
+test('an empty drawer says so once, instead of silently giving nothing', () => {
+  const seed = seeds.find((value) => !drawerCoins(value, 1, 0));
+  const run = createRun(seed, 'host');
+  assert.deepEqual(run.act('host', 'drawer', 0), { empty: true });
+  assert.equal(run.act('host', 'drawer-close', 0), true);
+  // Reopening an already-searched drawer stays silent.
+  assert.equal(run.act('host', 'drawer', 0), true);
+  assert.equal(run.state.coins, 0);
+});

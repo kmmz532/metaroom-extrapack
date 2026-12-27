@@ -186,6 +186,19 @@ export function ambientLight(layout,tint){
  return base*1.15*(1+(tint-1)*.025);
 }
 
+// Per-room light scale for the hotel proper. Every state keeps a floor so a
+// room is never pitch black: after the threat passes, rooms it broke stay
+// dark like emergency lighting, but silhouettes and doors remain visible.
+export function hotelRoomLightScale({ broken=false, chase=false, warning=false, passing=false, rebound=false, unpowered=false, clock=0, room=0, threatKind, reducedMotion=false }={}){
+ if(broken)return .20;
+ if(chase)return .72+.20*Math.sin(clock*6+room);
+ if(warning)return threatWarningLight(threatKind,clock,reducedMotion);
+ if(passing)return .16;
+ if(rebound)return .35;
+ if(unpowered)return .28;
+ return 1;
+}
+
 // Distinct readable warning patterns; reduced motion replaces modulation with a steady level.
 export function threatWarningLight(kind, time, reduced=false){
  if(kind==='hush')return .56;

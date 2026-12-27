@@ -217,6 +217,7 @@
   "hotel.watch.still": "怪異は来ていない",
   "hotel.foundCoins": "硬貨を{count}枚見つけた。",
   "hotel.foundBandage": "包帯を見つけた。ハートが1つ回復した。",
+  "hotel.drawerEmpty": "引き出しは空だった。",
   "hotel.hearts": "ハート {count} / {total}",
   "hotel.hurt": "傷を負った。残りのハートは{count}つ。",
   "hotel.hurtDoor": "違う扉だ。傷を負った。残りのハートは{count}つ。",

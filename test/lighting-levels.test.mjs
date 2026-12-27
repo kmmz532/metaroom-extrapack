@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ambientLight } from '../src/plugins/night-hotel/api/sound.js';
+import { ambientLight, hotelRoomLightScale } from '../src/plugins/night-hotel/api/sound.js';
 import { shojiLighting } from '../src/rooms/which-shoji/lighting.js';
 
 test('ordinary hotel rooms receive a modest lighting lift', () => {
@@ -27,4 +27,25 @@ test('shoji lighting stays readable and never pitch black', () => {
   const after = shojiLighting({ encounter: null }, 1);
   assert.equal(after.scale, 1.45);
   assert.ok(after.ambient >= 0.34);
+});
+
+test('hotel rooms are never pitch black, even after the threat breaks them', () => {
+  // The reported bug: rooms the threat passed through became `broken` and
+  // their light scale was 0, so nothing was visible afterwards.
+  assert.equal(hotelRoomLightScale({ broken: true }), 0.20);
+  assert.equal(hotelRoomLightScale({ passing: true }), 0.16);
+  assert.equal(hotelRoomLightScale({ rebound: true }), 0.35);
+  assert.equal(hotelRoomLightScale({ unpowered: true }), 0.28);
+  assert.equal(hotelRoomLightScale({}), 1);
+  // Broken wins over every other state, but still keeps its floor.
+  assert.equal(hotelRoomLightScale({ broken: true, passing: true, unpowered: true }), 0.20);
+  // Animated states stay above the floor at every point in the cycle.
+  for (let clock = 0; clock < 20; clock += 0.05) {
+    assert.ok(hotelRoomLightScale({ chase: true, clock, room: 3 }) >= 0.5, `chase ${clock}`);
+    assert.ok(hotelRoomLightScale({ warning: true, clock, threatKind: 'echo' }) >= 0.25, `echo ${clock}`);
+    assert.ok(hotelRoomLightScale({ warning: true, clock }) >= 0.25, `warning ${clock}`);
+  }
+  // Absolute light in the darkest hotel state still reads as a dim room,
+  // not darkness: ambient base ~6-7.8 (x1.15) times the broken floor.
+  assert.ok(ambientLight('bedroom', 1) * hotelRoomLightScale({ broken: true }) > 1.4);
 });

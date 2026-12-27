@@ -197,8 +197,12 @@ test('the streamed world keeps a bounded door set including on checkpoint resume
     assert.equal(danger.encounter.phase, 'passing');
     danger.tick(1.3, { room: 3, cooperative: true });
     world.update(1, safeCamera, 3, false, danger);
-    assert.ok(lights[1].intensity < safeIntensity * .1);
-    assert.ok(roomRecord.bulb.emissiveIntensity < .04);
+    // Intentionally dark while passing, but with a visibility floor:
+    // never pitch black (see lighting-levels.test.mjs).
+    assert.ok(lights[1].intensity < safeIntensity * .2);
+    assert.ok(lights[1].intensity > 0);
+    assert.ok(roomRecord.bulb.emissiveIntensity < .08);
+    assert.ok(roomRecord.bulb.emissiveIntensity > 0);
     assert.ok(roomRecord.lanterns.some(lamp => Math.abs(lamp.rotation.x) + Math.abs(lamp.rotation.z) > .001));
     const passing = scene.getObjectByName('which-shoji-passing');
     assert.ok(passing.visible);

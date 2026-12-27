@@ -217,6 +217,7 @@
   "hotel.watch.still": "No presence nearby",
   "hotel.foundCoins": "Found {count} coins.",
   "hotel.foundBandage": "Found a bandage. One heart restored.",
+  "hotel.drawerEmpty": "The drawer was empty.",
   "hotel.hearts": "Hearts {count} / {total}",
   "hotel.hurt": "You are hurt. Hearts left: {count}.",
   "hotel.hurtDoor": "Wrong door. You are hurt. Hearts left: {count}.",
