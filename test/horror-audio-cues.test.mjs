@@ -48,7 +48,7 @@ test('every hotel sound that is played has a recording', () => {
   const root = new URL('../src/plugins/night-hotel/', import.meta.url);
   const files = new Set(readdirSync(new URL('assets/', root)).map((name) => name.replace(/\.mp3$/, '')));
   const source = readFileSync(new URL('index.js', root), 'utf8');
-  const played = [...source.matchAll(/(?:playAt|sound\.play)\(([^;]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/'([a-z][a-z-]+)'/g)].map((n) => n[1]));
+  const played = [...source.matchAll(/(?:playAt|sound\.play)\(([^;]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/(?<!=== )'([a-z][a-z-]+)'/g)].map((n) => n[1]));
   assert.ok(played.length > 15);
   for (const name of [...played, 'lighter', 'unlock', 'drawer-close', 'shelf-rattle',
     ...['reception-groove', 'ambient', 'deep', 'narrow-passage', 'heart-slow', 'heart-fast', 'rush', 'echo', 'hush'].map((n) => `loop-${n}`),
