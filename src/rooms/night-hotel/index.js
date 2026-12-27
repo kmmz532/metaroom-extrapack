@@ -599,6 +599,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
   const circuits = [];
   const desks = [];
   const sideDoors = [];
+  const cupboards = [];
   let sideKey = null;
   let sideKeyTarget = null;
   let surfaceTarget = null;
@@ -880,7 +881,8 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
         box(group, palette.paper, sx, SMALL_DESK_HEIGHT + 0.06, sz + 0.18, 0.30, 0.035, 0.25);
       } else if (type === 1) {
         const cabinet=new THREE.Group();cabinet.position.set(sx,0,sz);group.add(cabinet);
-        cupboard(kit,cabinet,palette,1.10,.925,.80);
+        const built=cupboard(kit,cabinet,palette,1.10,.925,.80,{doors:true});
+        cupboards.push({ index, doors: built.doors, handle: built.doors[0].handle, localX: sx, localZ: sz + 0.92, target: { x: 0, z: 0 } });
       } else {
         const shelf = new THREE.Group();
         shelf.position.set(sx, 0, sz); group.add(shelf);
@@ -1280,6 +1282,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
     c.position = { x: worldX(c.cx), z: z + c.cz };
     c.yaw = plan.mirror * c.direction * Math.PI / 2;
   }
+  for (const cupboard of cupboards) cupboard.target = { x: worldX(cupboard.localX), z: z + cupboard.localZ };
   for (const drawer of drawers) {
     drawer.target.x = worldX(tableX - 0.9);
     drawer.target.z = z + tableZ + (drawer.index - 1) * 0.36;
@@ -1291,7 +1294,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
   }
   const room={
     number, bulbMaterial, lightLevel: 6.8,
-    id: roomId(number), group, roof, cutaways, cameraObstacles, bounds, colliders, closets, desks, lights, moving, sideDoors, sideKey, sideKeyTarget, creature, key, door, rear, decoy, decoys, lowPass, drawers, battery, loot, chest, powerPanel, circuits, plan, tableX, bedCollider,
+    id: roomId(number), group, roof, cutaways, cameraObstacles, bounds, colliders, closets, desks, lights, moving, sideDoors, sideKey, sideKeyTarget, creature, key, door, rear, decoy, decoys, lowPass, drawers, cupboards, battery, loot, chest, powerPanel, circuits, plan, tableX, bedCollider,
     spawn: { x:x+entryX, z: z + DEPTH / 2 - 1.2 },
     exit: turn||bend?{x:worldX(turnX-.52),z:z+turnZ}:{ x:x+exitX, z: z - DEPTH / 2 + 0.34 },
     thresholdExit:{x:x+exitX,z:z-DEPTH/2+.34},turnCollider,
@@ -1355,7 +1358,7 @@ function placeRoomGeometry(room,p){
   Object.assign(part.bounds.min,{x:Math.min(a.x,b.x),z:Math.min(a.z,b.z)});
   Object.assign(part.bounds.max,{x:Math.max(a.x,b.x),z:Math.max(a.z,b.z)});
  }
- for(const item of [...room.closets,...room.desks,...room.sideDoors,...room.drawers,...room.circuits,room.powerPanel,...room.decoys].filter(Boolean)){
+ for(const item of [...room.closets,...room.desks,...room.sideDoors,...room.drawers,...(room.cupboards??[]),...room.circuits,room.powerPanel,...room.decoys].filter(Boolean)){
   point(item.target);point(item.position);box(item.collider);box(item.bounds);
   if(Number.isFinite(item.yaw))item.yaw+=yaw;
  }

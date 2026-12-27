@@ -35,3 +35,11 @@ export function drawerCoins(seed, room, index) {
   const roll = ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
   return roll < 0.2 ? 10 : roll < 0.36 ? 15 : roll < 0.45 ? 25 : roll < 0.48 ? 50 : 0;
 }
+
+// The same odds in a corridor cupboard, hashed apart from the drawers.
+export function cupboardCoins(seed, room, index) {
+  let hash = Math.imul(seed ^ Math.imul(room, 0x85ebca6b) ^ Math.imul(index + 1, 0x27d4eb2f), 0x45d9f3b);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  const roll = ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+  return roll < 0.2 ? 10 : roll < 0.36 ? 15 : roll < 0.45 ? 25 : roll < 0.48 ? 50 : 0;
+}

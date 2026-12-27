@@ -7,7 +7,7 @@ import { beamAim, createEquipment, mergeEquipmentPose } from './item-draw.js';
 import { reducedMotion } from 'metaroom/reduced-motion.js';
 import { contains, perimeter, progressZ, routeAt, worldToLocal, localToWorld, entryLocal, exitLocal, atExitApproach } from '../../rooms/night-hotel/world-map.js';
 import * as THREE from 'three';
-import { createRun, heartsOf, MAX_PLAYERS, othersClosetMoves, isEliminated, livingMembers, difficultyOf, searchHintDelay, warningTime, threatStartRoom, passageIsOpen, checkpointDoorClosed, openedDrawers, firstRoom, checkpoint, checkpointsFor, underBed, threatPosition, closetCode, closetIndex, closetRoom, isClosetHidden, lockpickCount, lockpickTaken, keyAccessible, sideState, sideOpen, sideKeyTaken, sideUnlocked, underDesk, inventoryOf, chestOpen, roomUnpowered, lootAccessible, stillness, threatExposes, isChasePhase, chasePosition, hasRoomBit, circuitOn, finaleCount, finaleReady, objectiveReady, FINALE_CIRCUITS, CHASE_MIN_SPEED, CHASE_CROUCH_SPEED } from './game.js';
+import { createRun, heartsOf, MAX_PLAYERS, othersClosetMoves, isEliminated, livingMembers, difficultyOf, searchHintDelay, warningTime, threatStartRoom, passageIsOpen, checkpointDoorClosed, openedDrawers, cupboardMask, firstRoom, checkpoint, checkpointsFor, underBed, threatPosition, closetCode, closetIndex, closetRoom, isClosetHidden, lockpickCount, lockpickTaken, keyAccessible, sideState, sideOpen, sideKeyTaken, sideUnlocked, underDesk, inventoryOf, chestOpen, roomUnpowered, lootAccessible, stillness, threatExposes, isChasePhase, chasePosition, hasRoomBit, circuitOn, finaleCount, finaleReady, objectiveReady, FINALE_CIRCUITS, CHASE_MIN_SPEED, CHASE_CROUCH_SPEED } from './game.js';
 import { doorNumber, planRoom, ROOM_COUNT, roomPositions, isChaseRoom, isShopRoom } from '../../rooms/night-hotel/room-plan.js';
 import { createDoor, createPalette, disposeHotel, doorHandleAt } from '../../rooms/night-hotel/index.js';
 import { createHotelSound, ambientAnchor, ambientLight, hotelRoomLightScale, threatWarningSound } from './api/sound.js';
@@ -118,6 +118,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
       let lastPhase = '';
       let lastMasks = new Map();
       let lastSideMasks = new Map();
+      let lastCupMasks = new Map();
       let rattleClock = 0;
       let lastKey = false;
       let clock = 0;
@@ -311,11 +312,11 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if (focusIndex >= 0) content.querySelectorAll('.hotel-shop-goods button')[focusIndex]?.focus({ preventScroll: true });
       }
       // Only the host knows the outcome of a search or a purchase, so it tells the member.
-      function receiveFind({ coins, bandage, bought, empty }) {
+      function receiveFind({ coins, bandage, bought, empty, cupboard }) {
         if (bought === 'battery') battery = Math.min(100, battery + 45);
         if (bought === 'glowstick') glowTime = addGlowTime(glowTime);
         if (!empty) sound.play(bought === 'glowstick' ? 'glow-stick' : 'pickup', 0.6);
-        context.ui.showToast(empty ? t('hotel.drawerEmpty') : bought ? t('hotel.shop.bought', { item: t('hotel.' + bought) }) : bandage ? t('hotel.foundBandage') : t('hotel.foundCoins', { count: coins }));
+        context.ui.showToast(empty ? t(cupboard ? 'hotel.cupboardEmpty' : 'hotel.drawerEmpty') : bought ? t('hotel.shop.bought', { item: t('hotel.' + bought) }) : bandage ? t('hotel.foundBandage') : t('hotel.foundCoins', { count: coins }));
         if (bought && context.ui.dialog.isDialogOpen('night-hotel-shop')) openShop();
       }
       context.menu.add('tools', () => [{ label: t('hotel.exit'), icon: 'door-open', order: 35, visible: inHotel, run: () => leave() }]);
@@ -721,6 +722,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           lastPhase = '';
           lastMasks = new Map();
           lastSideMasks = new Map();
+          lastCupMasks = new Map();
           lastKey = false;
           clock = 0;
         }
@@ -786,6 +788,14 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
             playAt((mask & ~previous) ? 'drawer-open' : 'drawer-close', candidate.drawerTarget, 0.85);
           }
           lastMasks.set(n, mask);
+          const cupMask = cupboardMask(s, n);
+          const cupPrevious = lastCupMasks.get(n);
+          if (cupPrevious !== undefined && cupPrevious !== cupMask) {
+            const changed = candidate.cupboards?.find(c => (cupMask ^ cupPrevious) & (1 << c.index));
+            if (changed && distance(actor.position, changed.target) < 13)
+              playAt((cupMask & ~cupPrevious) ? 'drawer-open' : 'drawer-close', changed.target, 0.8);
+          }
+          lastCupMasks.set(n, cupMask);
           if(prior && !fresh && prior.seed===s.seed && prior.attempt===s.attempt){
             if(!hasRoomBit(prior.broken,n)&&hasRoomBit(s.broken,n)&&distance(actor.position,candidate.centre)<14)playAt('breaker',candidate.centre,.65);
             if(candidate.chest&&!chestOpen(prior,n)&&chestOpen(s,n))playAt('chest-open',candidate.lootTarget,.72);
@@ -901,6 +911,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if (kind === 'buy') return room.goods.some(goods=>goods.index===index) ? room.terminalTarget : null;
         if (kind === 'pick-lock') return room.exit;
         if (kind === 'drawer' || kind === 'drawer-close') return room.drawers[index]?.target;
+        if (kind === 'cupboard' || kind === 'cupboard-close') return room.cupboards?.find(c => c.index === index)?.target;
         if (kind === 'key') return room.keyTarget;
         if (kind === 'side-key') return room.sideKeyTarget;
         if (['side-open', 'side-close', 'side-pick'].includes(kind)) return room.sideDoors[index]?.target;
@@ -1002,7 +1013,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
       function judge(run, id, data, at) {
         if (!run || isEliminated(run.state,id) || !data || data.kind === 'hide-bed' || data.seed !== run.state.seed || data.attempt !== run.state.attempt || !Number.isInteger(data.room) || data.room < oldest(run.state) || data.room > run.state.room) return null;
         if (data.kind==='discard-lighter') { return run.act(id,data.kind)?{results:[]}:null; }
-        if (data.room !== run.state.room && !['reopen', 'hide', 'hide-bed', 'unhide', 'drawer', 'drawer-close', 'buy', ...Object.keys(ITEM_CODES), 'chest', 'restore-power', 'side-key', 'side-open', 'side-close', 'side-pick'].includes(data.kind)) return null;
+        if (data.room !== run.state.room && !['reopen', 'hide', 'hide-bed', 'unhide', 'drawer', 'drawer-close', 'cupboard', 'cupboard-close', 'buy', ...Object.keys(ITEM_CODES), 'chest', 'restore-power', 'side-key', 'side-open', 'side-close', 'side-pick'].includes(data.kind)) return null;
         const room = rooms[data.room - 1];
         if (data.kind === 'unhide' && run.state.party.find(([member]) => member === id)?.[1] !== data.index) return null;
         const target = room && targetFor(room, data.kind, data.index);
@@ -1061,7 +1072,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           kind==='side-open'&&index===room.plan.sideLocked&&sideKeyTaken(state,room.number)&&!sideUnlocked(state,room.number);
         const usePick=kind==='pick-lock'||kind==='side-pick';
         const lock=useKey||usePick;
-        const handle = kind === 'door' || kind === 'pick-lock' ? doorHandleAt(room.door,at,lock) : kind.startsWith('drawer') ? room.drawers[index]?.handle : kind==='chest'?room.chest?.handle: kind==='restore-power'?room.powerPanel?.handle: kind==='circuit'?room.circuits[index]?.handle: ['side-open', 'side-close', 'side-pick'].includes(kind) ? doorHandleAt(sideDoor,at,lock) : null;
+        const handle = kind === 'door' || kind === 'pick-lock' ? doorHandleAt(room.door,at,lock) : kind.startsWith('drawer') ? room.drawers[index]?.handle : kind.startsWith('cupboard') ? room.cupboards?.find(c => c.index === index)?.handle : kind==='chest'?room.chest?.handle: kind==='restore-power'?room.powerPanel?.handle: kind==='circuit'?room.circuits[index]?.handle: ['side-open', 'side-close', 'side-pick'].includes(kind) ? doorHandleAt(sideDoor,at,lock) : null;
         return {pickup,handle,lock,tool:useKey?'K':usePick?'P':''};
       }
       function act(kind, index) {
@@ -1321,6 +1332,11 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
             if ((keyVisible && drawer.index === keyIndex) || (canTakeLoot && drawer.index===room.plan.lootDrawer)) continue;
             actions.push(action(drawer.target, open ? 'closeDrawer' : 'openDrawer',
               `${t('hotel.drawer')} ${drawer.index + 1}`, () => act(open ? 'drawer-close' : 'drawer', drawer.index), 1.25));
+          }
+          for (const cupboard of room.cupboards ?? []) {
+            const open = Boolean(cupboardMask(s, number) & (1 << cupboard.index));
+            actions.push(action(cupboard.target, open ? 'closeDrawer' : 'openDrawer',
+              t('hotel.cupboard'), () => act(open ? 'cupboard-close' : 'cupboard', cupboard.index), 1.25));
           }
           if (room.plan.battery && !collected.has(number) && battery < 99.5) actions.push(action(
             room.batteryTarget, 'take', t('hotel.battery'), () => {if(!pickupReachable(room,actor.position,room.batteryTarget,s)){context.ui.showToast(t('hotel.approachBlocked'));return;}localPickup(room.battery,()=>{
@@ -1675,6 +1691,10 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           const mask = openedDrawers(s, n);
           for (const drawer of candidate.drawers) drawer.mesh.position.x = THREE.MathUtils.damp(
             drawer.mesh.position.x, candidate.tableX - 0.46 - ((mask & (1 << drawer.index)) ? 0.46 : 0) + Math.sin(clock * 44 + drawer.index) * vibration * 0.009, 10, dt);
+          const cupMask = cupboardMask(s, n);
+          for (const cupboard of candidate.cupboards ?? [])
+            for (const { pivot, side } of cupboard.doors)
+              pivot.rotation.y = THREE.MathUtils.damp(pivot.rotation.y, (cupMask & (1 << cupboard.index)) ? side * 1.75 : Math.sin(clock * 44 + cupboard.index) * vibration * 0.01, 9, dt);
           candidate.key.visible = n === s.room && !s.key && keyAccessible(s, candidate.plan, n);
           if (candidate.sideKey) candidate.sideKey.visible = !sideKeyTaken(s, n) && !sideUnlocked(s, n);
           for (const side of candidate.sideDoors) side.pivot.rotation.y = THREE.MathUtils.damp(side.pivot.rotation.y, sideOpen(s, n, side.index) ? Math.PI / 2 : Math.sin(clock * 37) * vibration * 0.008, 8, dt);

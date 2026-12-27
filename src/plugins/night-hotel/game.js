@@ -1,6 +1,6 @@
 import { ROOM_COUNT, CHASE_START, CHASE_END, CHECKPOINTS, isChaseRoom, isJunctionRoom, planRoom, roomPositions } from '../../rooms/night-hotel/room-plan.js';
 import { HORROR_DIFFICULTIES, horrorTiming } from './api/difficulty.js';
-import { ITEM_CODES, MAX_COINS, RESTOCKED, SOLD_LIMIT, canCarry, drawerCoins, isSold, markSold, shopGoods, startCoins, validInventory } from './shop.js';
+import { ITEM_CODES, MAX_COINS, RESTOCKED, SOLD_LIMIT, canCarry, drawerCoins, cupboardCoins, isSold, markSold, shopGoods, startCoins, validInventory } from './shop.js';
 
 export const FINALE_CIRCUITS = 3;
 export const isChasePhase = phase => phase==='chase-intro'||phase==='chase';
@@ -67,6 +67,7 @@ export const lootAccessible = (s,plan,room) => Boolean(plan.loot && (!plan.chest
 export const inventoryOf = (s,id) => s.party.find(m=>m[0]===id)?.[2] ?? '';
 export const lockpickCount = (s,id) => (id === undefined ? s.party.map(m=>m[2]).join('') : inventoryOf(s,id)).split('P').length-1;
 export const lockpickTaken = (s, room) => hasRoomBit(s.l,room);
+export const cupboardMask = (s, room) => parseInt((s.cup ?? '').slice((room - 1) * 2, room * 2), 16) || 0;
 export const sideState = (s, room) => parseInt(s.d.slice((room - 1) * 2, room * 2), 16) || 0;
 export const circuitOn = (s,index,room=ROOM_COUNT) => Boolean(sideState(s,room)&(1<<index));
 export const objectiveReady = (s,plan=planRoom(s.seed,s.room,difficultyOf(s)),room=s.room) => !plan.lever||circuitOn(s,0,room);
@@ -82,7 +83,7 @@ export const keyAccessible = (s, plan, room) => Boolean(plan.keyPlace &&
 const isActive = (phase) => !['failed', 'complete', 'opening'].includes(phase);
 
 export function createRun(seed, leader, start = 1, attempt = 0, difficulty = 'classic', random = Math.random) {
-  const state = { seed: seed >>> 0, difficulty:validDifficulty(difficulty)?difficulty:'classic', room: 1, phase: 'safe', time: 0, key: false, keyMethod: null, backOpen:false, opened: 0, pass: 0, history: '0'.repeat(start - 1), broken: 0, coins: startCoins(start), sold: 0, start, attempt, l: 0, c: 0, p: 0, d: '00'.repeat(ROOM_COUNT), stats: [0,0,0,0,0,1], party: [[leader, false, 'F']] };
+  const state = { seed: seed >>> 0, difficulty:validDifficulty(difficulty)?difficulty:'classic', room: 1, phase: 'safe', time: 0, key: false, keyMethod: null, backOpen:false, opened: 0, pass: 0, history: '0'.repeat(start - 1), broken: 0, coins: startCoins(start), sold: 0, start, attempt, l: 0, c: 0, p: 0, d: '00'.repeat(ROOM_COUNT), cup: '00'.repeat(ROOM_COUNT), stats: [0,0,0,0,0,1], party: [[leader, false, 'F']] };
   // Elapsed milliseconds, exit keys, guest keys, encounters survived, lockpicks spent, peak party.
   let elapsedMs = 0;
   const closetPressure = new Map();
@@ -154,6 +155,16 @@ export function createRun(seed, leader, start = 1, attempt = 0, difficulty = 'cl
     state.coins += coins;
     return coins ? { coins } : { empty: true };
   }
+  // The first opening of a corridor cupboard. Returns what the member found, or null.
+  function searchCupboard(member, room, index) {
+    const key = 'cupboard:' + room + ':' + index;
+    if (searched.has(key)) return null;
+    searched.add(key);
+    if (member[3] && random() < .15) { heal(member); return { bandage: true }; }
+    const coins = Math.min(MAX_COINS - state.coins, cupboardCoins(state.seed, room, index));
+    state.coins += coins;
+    return coins ? { coins } : { empty: true, cupboard: true };
+  }
   function buy(member, room, index) {
     const item = shopGoods(state.seed, room, rulesFor(difficultyOf(state)).hearts > 0).find(goods => goods.index === index);
     if (!item || room < Math.max(state.start, firstRoom(state.room)) || room > state.room || state.coins < item.price || isSold(state.sold, room, index)) return false;
@@ -206,6 +217,15 @@ export function createRun(seed, leader, start = 1, attempt = 0, difficulty = 'cl
       if (room === state.room) state.opened = next;
       else state.history = state.history.slice(0, room - 1) + next + state.history.slice(room);
       return kind === 'drawer' && searchDrawer(member, room, index) || true;
+    }
+    if ((kind === 'cupboard' || kind === 'cupboard-close') && Number.isInteger(index) && index >= 0 && index < 6 &&
+      Number.isInteger(room) && room >= Math.max(state.start, firstRoom(state.room)) && room <= state.room &&
+      planRoom(state.seed, room, difficultyOf(state)).layout === 'corridor') {
+      const mask = cupboardMask(state, room);
+      const next = kind === 'cupboard' ? mask | (1 << index) : mask & ~(1 << index);
+      if (mask === next) return false;
+      state.cup = (state.cup ?? '00'.repeat(ROOM_COUNT)).slice(0, (room - 1) * 2) + next.toString(16).padStart(2, '0') + (state.cup ?? '00'.repeat(ROOM_COUNT)).slice(room * 2);
+      return kind === 'cupboard' && searchCupboard(member, room, index) || true;
     }
     if (kind === 'discard-lighter') {
       if (!member[2].includes('L')) return false;
@@ -308,6 +328,7 @@ export function createRun(seed, leader, start = 1, attempt = 0, difficulty = 'cl
   function predict(id, kind, index, room = state.room) {
     if (kind === 'wrong-door') return false;
     if (kind === 'drawer') searched.add(room + ':' + index);
+    if (kind === 'cupboard') searched.add('cupboard:' + room + ':' + index);
     return act(id, kind, index, room);
   }
   function setBedHidden(id, hidden) {
@@ -454,6 +475,7 @@ export function validSnapshot(s) {
       m[0].length > 0 && m[0].length <= 64 && (m[1] === false || m[1] === ELIMINATED || m[1] === 2 || (isClosetHidden(m[1]) && closetRoom(m[1]) >= firstRoom(s.room) && closetRoom(m[1]) <= s.room && closetIndex(m[1]) < planRoom(s.seed, closetRoom(m[1]), difficultyOf(s)).closets))) &&
     validStats(s.stats) && s.stats[5] >= s.party.length && s.stats[5] <= MAX_PLAYERS &&
     typeof s.d === 'string' && s.d.length===ROOM_COUNT*2 && /^[0-9a-f]+$/.test(s.d) &&
+    (s.cup===undefined || (typeof s.cup === 'string' && s.cup.length===ROOM_COUNT*2 && /^[0-9a-f]+$/.test(s.cup))) &&
     Number.isSafeInteger(s.c)&&s.c>=0&&s.c<LOOT_BASE &&
     Number.isSafeInteger(s.p)&&s.p>=0&&s.p<LOOT_BASE &&
     Number.isInteger(s.coins) && s.coins >= 0 && s.coins <= MAX_COINS && Number.isInteger(s.sold) && s.sold >= 0 && s.sold < SOLD_LIMIT &&

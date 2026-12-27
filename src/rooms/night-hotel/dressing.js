@@ -158,7 +158,7 @@ export function dressRoom(kit, { layout, number, mirror, group, roof, sideWalls,
 
 // Open shelves or a closed cupboard that fills w × h × d exactly; the front faces +Z.
 // Low ones read as an overturned chest, so their doors get a lid-like rail instead of knobs at hand height.
-export function cupboard({ box, turned }, parent, palette, w, h, d, { open = false } = {}) {
+export function cupboard({ box, turned }, parent, palette, w, h, d, { open = false, doors = false } = {}) {
   const side = .045, top = .05, foot = Math.min(.08, h * .12), inner = h - top - foot;
   box(parent, palette.trim, 0, h - top / 2, 0, w, top, d);
   box(parent, palette.gold, 0, h - top - .008, d / 2 - .012, w - .05, .010, .010);
@@ -173,11 +173,28 @@ export function cupboard({ box, turned }, parent, palette, w, h, d, { open = fal
     for (let i = 0; i < rows; i++) box(parent, palette.wood, 0, foot + .012 + inner * i / rows, 0, w - .10, .028, d - .05);
     return;
   }
-  const leaf = (w - .08) / 2;
-  for (const s of [-1, 1]) {
-    box(parent, palette.wood, s * (leaf / 2 + .003), foot + inner / 2, d / 2 - .035, leaf, inner - .02, .03);
-    box(parent, palette.trim, s * leaf / 2, foot + inner / 2, d / 2 - .016, leaf * .78, inner * .78, .014);
-    box(parent, palette.wood, s * leaf / 2, foot + inner / 2, d / 2 - .008, leaf * .62, inner * .62, .012);
-    if (h > .5) turned(parent, palette.gold, s * .045, foot + inner * .55, d / 2 - .018, 'cupboard-knob', [[0, .032], [.012, .028], [.015, .018], [.006, .008], [.006, 0], [0, 0]], 12).rotation.x = Math.PI / 2;
+  if (doors) {
+    // A shelf and folded linens inside, so opening the doors shows a real interior.
+    box(parent, palette.wood, 0, foot + inner * .48, -.02, w - .12, .028, d - .12);
+    for (let i = 0; i < 3; i++) box(parent, i % 2 ? palette.paper : palette.red, -w * .22, foot + inner * .48 + .045 + i * .075, -.04, w * .34, .07, d * .52);
+    box(parent, palette.paper, w * .24, foot + .09, -.04, w * .30, .16, d * .5);
   }
+  const leaf = (w - .08) / 2, built = [];
+  for (const s of [-1, 1]) {
+    // Each leaf pivots on its outer hinge, so it can swing open without moving when closed.
+    const pivot = new THREE.Group();
+    pivot.position.set(s * (leaf + .003), 0, d / 2 - .035);
+    parent.add(pivot);
+    const cx = -s * (leaf / 2 + .003);
+    box(pivot, palette.wood, cx, foot + inner / 2, 0, leaf, inner - .02, .03);
+    box(pivot, palette.trim, cx + s * .003, foot + inner / 2, .019, leaf * .78, inner * .78, .014);
+    box(pivot, palette.wood, cx + s * .003, foot + inner / 2, .027, leaf * .62, inner * .62, .012);
+    let handle = null;
+    if (h > .5) {
+      handle = turned(pivot, palette.gold, -s * (leaf - .042), foot + inner * .55, .017, 'cupboard-knob', [[0, .032], [.012, .028], [.015, .018], [.006, .008], [.006, 0], [0, 0]], 12);
+      handle.rotation.x = Math.PI / 2;
+    }
+    built.push({ pivot, side: s, handle });
+  }
+  return { doors: built };
 }
