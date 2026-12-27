@@ -69,8 +69,8 @@ export function buildWallShell(parent,palette,wall,{x,z,length,height,y,thicknes
   const geometry=new THREE.PlaneGeometry(length,height);
   const rotation=alongZ?face*Math.PI/2:face===1?0:Math.PI;
   geometry.rotateY(rotation);
-  const dx=alongZ?face*(thickness/2+.001):0;
-  const dz=alongZ?0:face*(thickness/2+.001);
+  const dx=alongZ?face*(thickness/2+.003):0;
+  const dz=alongZ?0:face*(thickness/2+.003);
   const positions=geometry.attributes.position,uv=geometry.attributes.uv;
   const tile=wall.userData.surface?.tile??WALL_TILE;
   for(let i=0;i<positions.count;i++){
