@@ -182,6 +182,12 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
       const oldest = (s) => firstRoom(s.room);
       const canHoldLight = () => inHotel() && !spectating() && !localHidden && !hideMotion && !travel && !player.emote.id && player.movement.state.proneBlend < 0.1 && snapshot?.phase !== 'failed';
       const carryingItem = () => canHoldLight() && Boolean(equipment.shown());
+      // 持ち物を向ける向き。VR では、右手のコントローラーが指す向き
+      const lightAim = () => {
+        const hand = player.handDirection;
+        if (hand) return [Math.atan2(hand.x, hand.z), -Math.asin(THREE.MathUtils.clamp(hand.y, -1, 1))];
+        return player.firstPerson() ? [player.view.state.yaw, player.view.state.pitch] : [actor.rotation.y, 0];
+      };
       const beamOn = () => canHoldLight() && equipment.beam(flashlightOn);
       
       const viewHeight=()=>player.avatar.height*(1-.70*player.movement.state.proneBlend)*(1-.36*sittingOnFloor());
@@ -1409,7 +1415,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         }
       });
       hooks.filter('player:walking', (walking) => walking || Boolean(hideMotion?.kind === true && hideMotion.t > 0.25 && hideMotion.t < 0.9));
-      hooks.filter('multiplayer:action', (a) => ({ ...a, hotelHidden: inHotel() && localHidden && !hideMotion, ...equipment.action(flashlightOn && canHoldLight(), pending?.prop), ...(beamOn() ? beamAim(player.firstPerson() ? player.view.state.yaw : actor.rotation.y, player.firstPerson() ? player.view.state.pitch : 0) : { hotelBeamYaw: 0, hotelBeamPitch: 0 }), hotelBeamPower: beamOn()?Math.min(1,battery/12):0, ...(inHotel() && { hotelFear: fearMotion(), hotelGaze:gazeMotion(), hotelGazeTime:gazeMotion()>0?Math.round(player.controller.eyes.time*1000)/1000:0 }) }));
+      hooks.filter('multiplayer:action', (a) => ({ ...a, hotelHidden: inHotel() && localHidden && !hideMotion, ...equipment.action(flashlightOn && canHoldLight(), pending?.prop), ...(beamOn() ? beamAim(...lightAim()) : { hotelBeamYaw: 0, hotelBeamPitch: 0 }), hotelBeamPower: beamOn()?Math.min(1,battery/12):0, ...(inHotel() && { hotelFear: fearMotion(), hotelGaze:gazeMotion(), hotelGazeTime:gazeMotion()>0?Math.round(player.controller.eyes.time*1000)/1000:0 }) }));
       hooks.filter('multiplayer:receive-action', (a, raw) => ({ ...a, hotelHidden: raw.hotelHidden === true, hotelLight: raw.hotelLight === true, hotelHeld: ['F','P','L','K','W','S'].includes(raw.hotelHeld)?raw.hotelHeld:'', hotelLightDraw: Number.isFinite(raw.hotelLightDraw) ? THREE.MathUtils.clamp(raw.hotelLightDraw, 0, 1) : Number(raw.hotelLight === true), hotelBeam: raw.hotelBeam === true, hotelBeamYaw:Number.isFinite(raw.hotelBeamYaw)&&Math.abs(raw.hotelBeamYaw)<=Math.PI?raw.hotelBeamYaw:undefined, hotelBeamPitch: Number.isFinite(raw.hotelBeamPitch)?THREE.MathUtils.clamp(raw.hotelBeamPitch,-1.4,1.4):0, hotelBeamPower: Number.isFinite(raw.hotelBeamPower)?THREE.MathUtils.clamp(raw.hotelBeamPower,0,1):1, hotelFear: Number.isFinite(raw.hotelFear) ? THREE.MathUtils.clamp(raw.hotelFear, 0, 1) : 0, hotelGaze:Number.isFinite(raw.hotelGaze)?THREE.MathUtils.clamp(raw.hotelGaze,0,1):undefined,hotelGazeTime:Number.isFinite(raw.hotelGazeTime)&&raw.hotelGazeTime>=0&&raw.hotelGazeTime<=86400?raw.hotelGazeTime:undefined }));
 
       hooks.filter('multiplayer:send-action',(a,raw)=>{
@@ -1816,8 +1822,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           camera.position.x += Math.sin(clock * 37) * 0.012 * strength;
           camera.position.y += Math.sin(clock * 29) * 0.009 * strength;
         }
-        const yaw = player.firstPerson() ? player.view.state.yaw : actor.rotation.y;
-        const pitch = player.firstPerson() ? player.view.state.pitch : 0;
+        const [yaw, pitch] = lightAim();
         direction.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).normalize();
         resetHeldModels(...heldModels);lighterLight.intensity=0;
         if (pending?.prop || carryingItem()) {
