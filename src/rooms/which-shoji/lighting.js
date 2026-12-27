@@ -10,20 +10,21 @@ export function shojiLighting(run, room, reduced = false) {
   const last = encounter?.room;
   const threatened = encounter && room >= first && room <= last;
   const nearby = encounter && room >= first - 1 && room <= last + 1;
-  // Keep the horror cues intact, but make ordinary exploration readable.
-  let scale = 1.18, ambient = room === 0 ? .32 : .22;
-  if (run?.isBlackout?.(room)) { scale = .08; ambient = .045; }
-  else if (run?.isDimmed?.(room)) { scale = .28; ambient = .085; }
+  // Keep the horror cues intact, but never pitch black: silhouettes and
+  // door frames stay readable even while a presence passes.
+  let scale = 1.45, ambient = room === 0 ? .42 : .34;
+  if (run?.isBlackout?.(room)) { scale = .14; ambient = .08; }
+  else if (run?.isDimmed?.(room)) { scale = .42; ambient = .14; }
   if (nearby) {
     let danger = 1;
-    if (encounter.phase === 'passing') danger = .07;
-    else if (encounter.phase === 'gap') danger = .20;
+    if (encounter.phase === 'passing') danger = .16;
+    else if (encounter.phase === 'gap') danger = .32;
     else if (encounter.phase === 'warning') danger = .70 * threatWarningLight(encounter.kind === 'listener' ? 'hush' : encounter.kind, encounter.time, reduced);
-    else if (encounter.phase === 'chase') danger = reduced ? .50 : .48 + .10 * Math.sin(encounter.time * 4);
+    else if (encounter.phase === 'chase') danger = reduced ? .62 : .60 + .10 * Math.sin(encounter.time * 4);
     if (danger < 1) {
       const factor = threatened ? danger : Math.max(.18, danger);
       scale = Math.min(scale, factor);
-      ambient = Math.min(ambient, .025 + .16 * factor);
+      ambient = Math.min(ambient, .06 + .18 * factor);
     }
   }
   return { scale, ambient };

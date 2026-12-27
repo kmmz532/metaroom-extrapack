@@ -34,15 +34,15 @@ test('horror atmosphere suppresses outdoor light and restores it across overlapp
   assert.equal(scene.background, 'garden');
 });
 
-test('passing threat extinguishes nearby fixtures and fill, blackout and reduced motion remain dark', () => {
+test('passing threat dims nearby fixtures and fill without going pitch black', () => {
   const run = { isBlackout: () => false, isDimmed: () => false, encounter: null };
-  assert.ok(shojiLighting(run, 3).ambient < .32);
-  assert.equal(shojiLighting(run, 0).ambient, .32);
+  assert.ok(shojiLighting(run, 3).ambient >= .34);
+  assert.equal(shojiLighting(run, 0).ambient, .42);
   const ordinary = shojiLighting(run, 7).scale;
   run.encounter = { room: 4, from: 3, kind: 'procession', phase: 'passing', time: 1.3, duration: 2.6 };
   for (const reduced of [true, false]) {
-    assert.equal(shojiLighting(run, 3, reduced).scale, .07);
-    assert.ok(shojiLighting(run, 3, reduced).ambient < .05);
+    assert.equal(shojiLighting(run, 3, reduced).scale, .16);
+    assert.ok(shojiLighting(run, 3, reduced).ambient >= .08);
     assert.ok(shojiLighting(run, 5, reduced).scale < .25);
     assert.equal(shojiLighting(run, 7, reduced).scale, ordinary);
   }
@@ -51,11 +51,11 @@ test('passing threat extinguishes nearby fixtures and fill, blackout and reduced
   run.encounter.time = 2;
   assert.ok(shojiLighting(run, 4, true).scale < .5);
   run.encounter.phase = 'gap';
-  assert.equal(shojiLighting(run, 4).scale, .2);
+  assert.equal(shojiLighting(run, 4).scale, .32);
   run.encounter = null;
   run.isBlackout = i => i === 3;
-  assert.equal(shojiLighting(run, 3).scale, .08);
-  assert.ok(shojiLighting(run, 3).ambient < .05);
+  assert.equal(shojiLighting(run, 3).scale, .14);
+  assert.ok(shojiLighting(run, 3).ambient >= .08);
 });
 
 test('vibration follows the apparition as it reaches each room and respects reduced motion', () => {
