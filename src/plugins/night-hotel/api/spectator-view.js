@@ -35,7 +35,7 @@ export function createSpectatorView(player) {
               position.x = THREE.MathUtils.clamp(position.x, bounds.minX + WALL_GAP, bounds.maxX - WALL_GAP);
               position.z = THREE.MathUtils.clamp(position.z, bounds.minZ + WALL_GAP, bounds.maxZ - WALL_GAP);
             }
-            position.y = THREE.MathUtils.clamp(position.y, 0.15, ceiling);
+            position.y = THREE.MathUtils.clamp(position.y, Math.min(0, at.y) + 0.15, ceiling);
           }
         });
       } finally {

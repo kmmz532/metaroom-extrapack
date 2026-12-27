@@ -140,7 +140,7 @@
   "hotel.terminal.hostOnly": "Only the host can resume from a checkpoint, in room 001.",
   "hotel.releaseLever": "Release lever",
   "hotel.leverLocked": "Operate the release lever.",
-  "hotel.leverObjective": "Find the release lever.",
+  "hotel.leverObjective": "Go down to the cellar and find the release lever.",
   "hotel.ai.room": "You are in room {number} of {count} in the hotel.",
   "hotel.ai.safe": "It is safe now.",
   "hotel.ai.uneasy": "Something seems to be approaching.",

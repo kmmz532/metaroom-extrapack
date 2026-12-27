@@ -1,4 +1,5 @@
 // Room-local dimensions shared by the room plan, models and regression tests.
+import { CELLAR } from './basement.js';
 export const CORRIDOR = Object.freeze({ width: 15.2, halfAisle: 1.9, depth: 6.4 });
 export const SMALL_DESK_HEIGHT = 0.64;
 export const LARGE_DESK = Object.freeze({ width: 2.12, depth: 1.48, clearance: 1.18 });
@@ -93,11 +94,9 @@ export function numberedDoorClearances(layout, mirror = layout.renderMirror ?? l
  return clearances;
 }
 
-// Place the release handle beside the exit, not immediately at the entrance.
-// Coordinates are before the room mirror. Keep away from storage crates at x=-2.68.
+// The release handle is on the far wall of the cellar. Coordinates are before the room mirror.
 export function serviceLeverPlacement(depth){
- return {x:-1.65,z:-depth/2+.17,targetZ:-depth/2+.90,yaw:0,
-  clearance:footprint(-1.65,-depth/2+.85,1.1,1.3)};
+ return {x:2.2,y:CELLAR.floor,z:-depth/2+.17,targetZ:-depth/2+.90,yaw:0};
 }
 
 // Cosmetic guest-room variation: never obstruct the door, key surface,

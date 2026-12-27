@@ -24,7 +24,9 @@ const turn = (from, to) => wrapAngle(to - from);
 
 export function createBody({ id, scene, camera, player, renderer, models, appearance, onStep, expressionFor = () => ({}), hooks = null, registries = null }) {
   const avatar = createCharacterAvatar({ models, parent: scene, renderer, player, appearance: () => appearance?.() });
-  let steering = null; // 今のフレームの { intent, boxes, bounds }
+  let steering = null; // 今のフレームの { intent, boxes, walls, supports, bounds }
+  // 経路は平面で求めるため、いる階の箱だけを使う。階段の段は歩いて上り下りする
+  const floorBoxes = (boxes) => boxes.filter((c) => !c.stair && (position.y < -1 ? !(c.minY >= -0.05) : !(c.topY < 0)));
   // 決められた位置への演出移動も、壁・家具・部屋境界の衝突判定を通す。
   const glide = {
     active: () => Boolean(steering?.intent.fixed),
@@ -32,7 +34,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
       const { fixed } = steering.intent;
       const d = distance(position, fixed);
       const next = safeGlideStep(position, fixed, dt, GLIDE, {
-        boxes: steering.boxes(),
+        boxes: steering.walls(),
         bounds: steering.bounds,
         radius: RADIUS,
         ignore: fixed.ignore ?? []
@@ -61,7 +63,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
           return true;
         },
         colliders: () => steering.boxes(),
-        supports: () => []
+        supports: () => steering.supports()
       },
       input: {
         sprintHeld: () => false,
@@ -151,11 +153,12 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
       ? hooks.applyFilters('player:colliders', world.boxes(), { room: roomId })
       : world.boxes();
     const frameBoxes = [...new Set(registered)].filter((collider) => collider?.entity !== entity);
-    steering = { intent, boxes: () => (boxes ??= frameBoxes), bounds: world.bounds };
+    let walls = null;
+    steering = { intent, boxes: () => (boxes ??= frameBoxes), walls: () => (walls ??= floorBoxes(frameBoxes)), supports: () => world.supports?.() ?? [], bounds: world.bounds };
     const { position: friend, yaw: friendYaw } = intent.friend ?? { position: player.group.position, yaw: player.group.rotation.y };
     const beside = () => {
       const yaw = friendYaw;
-      const spot = freeSpotNear(friend, yaw, { boxes: steering.boxes(), bounds: world.bounds });
+      const spot = freeSpotNear(friend, yaw, { boxes: steering.walls(), bounds: world.bounds });
       place(spot, Math.atan2(friend.x - spot.x, friend.z - spot.z));
     };
     visible = intent.visible !== false;
@@ -172,7 +175,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
     if(sitting.state.active)return stay();
     if(requestedSeat){
       const seat=requestedSeat,front=seatFront(seat);
-      const approachClear=p=>clearLine(p,front,steering.boxes(),.22);
+      const approachClear=p=>clearLine(p,front,steering.walls(),.22);
       if(distance(position,front)<=.16&&approachClear(position)){
         sitting.sitDown(seat);
         if(!sitting.state.active)requestedSeat=null;
@@ -202,7 +205,7 @@ export function createBody({ id, scene, camera, player, renderer, models, appear
       const unreachable = !path && failedGoal && distance(failedGoal, goal) < 0.5;
       if (planAge >= REPLAN_SECONDS || (!path?.length && !unreachable)) {
         planAge = 0;
-        path = findPath(position, goal, { boxes: steering.boxes(), bounds: world.bounds, done });
+        path = findPath(position, goal, { boxes: steering.walls(), bounds: world.bounds, done });
         failedGoal = path ? null : { x: goal.x, z: goal.z };
       }
       record.blocked = !path;

@@ -1,5 +1,6 @@
 import { placeRoomChain } from './world-map.js';
 import { CORRIDOR } from './layout.js';
+import { CELLAR } from './basement.js';
 
 export const ROOM_COUNT = 50;
 export const CHASE_START = 30, CHASE_END = 34;
@@ -84,7 +85,7 @@ export function planRoom(seed, number) {
   // Geometry variation must not silently remove hiding places, power or key mechanics.
   if(turnRooms(seed).includes(number))Object.assign(plan,{layout:'turn',tableZ:2.1});
   // A small service-room objective, independent of difficulty. No new state field.
-  if(number===7 || number===45&&plan.layout!=='turn')Object.assign(plan,{layout:'storage',lever:true,keyPlace:null,keyDrawer:-1,tableZ:0,powerPanel:false});
+  if(number===7 || number===45&&plan.layout!=='turn')Object.assign(plan,{layout:'storage',lever:true,basement:true,keyPlace:null,keyDrawer:-1,tableZ:0,powerPanel:false,threat:null,dark:false,closets:0,battery:true});
   if(number===ROOM_COUNT)Object.assign(plan,{layout:'finale',threat:'echo',keyPlace:null,keyDrawer:-1,closets:4,mirror:1,tableZ:0,powerPanel:false,loot:null,lootDrawer:-1,chest:false,dark:false});
   return plan;
 }
@@ -120,7 +121,7 @@ export function roomPositions(seed) {
   const chaseTurn = chaseTurnRoom(seed);
   return placeRoomChain(Array.from({ length: ROOM_COUNT }, (_, index) => {
     const plan = planRoom(seed, index + 1);
-    const depth = roomDepth(plan.layout);
+    const depth = plan.basement ? CELLAR.depth : roomDepth(plan.layout);
     const centre = rear - depth / 2;
     rear -= depth;
     const branch=branchDoors(seed,index+1,plan.layout);

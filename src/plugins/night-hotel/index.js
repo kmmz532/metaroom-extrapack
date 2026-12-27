@@ -220,7 +220,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         }
         if(player.view.state.mode!==3)return overridden;
         const height=viewHeight();orbitHead.copy(actor.position);orbitHead.y+=height*.88;
-        player.view.update({head:orbitHead,baseY:actor.position.y,height,clamp:pos=>{pos.y=Math.max(.18,pos.y);}});
+        player.view.update({head:orbitHead,baseY:actor.position.y,height,clamp:pos=>{pos.y=Math.max(Math.min(0,actor.position.y)+.18,pos.y);}});
         return true;
       });
       const fearPhase = () => ['waiting', 'warning', 'passing', 'rebound', 'opening', 'chase-intro', 'chase'].includes(perceivedPhase(snapshot)) || Boolean(travel || hideMotion || pending);
@@ -939,7 +939,9 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if(!room||!at||!target)return false;
         // The interaction point may touch the furniture supporting the item.
         // Test the line up to that point without expanding the furniture footprint.
-        const boxes=interactionBoxes(room,state);
+        // Only the boxes of the floor the visitor stands on are in the way.
+        const below=at.y<-1;
+        const boxes=interactionBoxes(room,state).filter(b=>below?!(b.minY>=-.05):!(b.topY<0));
         return clearApproach(at,target,boxes,0);
       }
       const sprungDrawers = new Set();
@@ -1018,6 +1020,8 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if (data.kind === 'unhide' && run.state.party.find(([member]) => member === id)?.[1] !== data.index) return null;
         const target = room && targetFor(room, data.kind, data.index);
         if (!target || !at || distance(at, target) > (id === self() ? 1.6 : 2.15)) return null;
+        // Nothing is reached through the floor of a cellar.
+        if (room.plan.basement && (data.kind === 'circuit' ? at.y > -1.5 : at.y < -.5)) return null;
         if(['key','side-key',...Object.keys(ITEM_CODES),'wrong-door','circuit'].includes(data.kind)&&!pickupReachable(room,at,target,run.state))return null;
         if(data.kind==='hide'&&(!shortApproach(at,target,id===self()? .85 : 1.15)||!closetApproachClear(room,room.closets[data.index??0],at,run.state,id===self() ? .25 : .20)))return null;
         if (data.kind === 'side-close') {
@@ -1304,12 +1308,13 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           if (isShopRoom(number) && number>=s.start) actions.push(action(room.terminalTarget, 'look', t('hotel.shop'), () => openShop(), 1.4));
           // Reconstructed pre-checkpoint rooms may be visited and used for cover,
           // but do not award new loot or rerun completed room objectives.
-          if(number<s.start)return actions;
+          if(number<s.start||room.plan.basement&&actor.position.y<-.5)return actions;
           const mask = openedDrawers(s, number);
           const bag=inventoryOf(s,self());
           const canTakeLoot=lootAccessible(s,room.plan,number)&& (room.plan.loot==='glowstick'? !glowCollected.has(number): !lockpickTaken(s,number)&&canCarry(bag,room.plan.loot));
           if(room.powerPanel && roomUnpowered(s,room.plan,number) && s.phase==='safe')actions.push(action(room.powerPanel.target,'restorePower',t('hotel.powerPanel'),()=>act('restore-power'),1.2));
           if(number===s.room&&s.phase==='safe')for(const circuit of room.circuits){
+            if(room.plan.basement&&actor.position.y>-1.5)continue;
             if(!circuitOn(s,circuit.index,number))actions.push(action(circuit.target,'restorePower',room.plan.lever?t('hotel.releaseLever'):t('hotel.circuit')+' '+(circuit.index+1),()=>act('circuit',circuit.index),1.35));
           }
           const keyIndex = room.plan.keyDrawer;
@@ -1633,6 +1638,9 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         let nearestRattle = null;
         const preview = rooms[s.room];
         const visible = preview ? [...active, preview] : active;
+        // Going down a cellar leaves every lamp and the hotel's ambient light behind.
+        const viewed = (spectating() && spectatorTarget()?.position) || actor.position;
+        const daylight = THREE.MathUtils.clamp(1 + viewed.y / 1.8, 0, 1);
         for (const candidate of rooms.filter(Boolean)) {
           const n = candidate.number;
           candidate.terminalDisplay?.(difficultyOf(s));
@@ -1678,7 +1686,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
             circuit.exitLed.color.setHex(on?0x83be91:0x8a3021);
             circuit.handle.rotation.x=THREE.MathUtils.damp(circuit.handle.rotation.x,on?.45:-.45,8,dt);
           }
-          candidate.lightLevel = ambientLight(candidate.plan.layout,candidate.plan.tint) * flicker;
+          candidate.lightLevel = ambientLight(candidate.plan.layout,candidate.plan.tint) * flicker * daylight;
           candidate.bulbMaterial.emissiveIntensity = 0.35 * flicker;
           for (const closet of candidate.closets) {
             const movingHere = hideMotion?.room === candidate && hideMotion.closet === closet;
@@ -1718,6 +1726,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           playAt(nearestRattle.kind === 'desk' ? 'desk-rattle' : 'shelf-rattle', nearestRattle.at, 0.45 + nearestRattle.vibration * 0.3);
           rattleClock = 0.85;
         }
+        atmosphere.setAmbient(HOTEL_AMBIENT * daylight);
         hotelLights.update(visible, actor.position);
         if(s.phase==='failed')attackClock+=dt;
         const failure=s.phase==='failed'?failureFrame(attackClock,reducedMotion.matches):null;
@@ -1837,7 +1846,7 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
           const b=localRoom.bounds;
           camera.position.x=THREE.MathUtils.clamp(camera.position.x,b.minX+.12,b.maxX-.12);
           camera.position.z=THREE.MathUtils.clamp(camera.position.z,b.minZ+.12,b.maxZ-.12);
-          camera.position.y=THREE.MathUtils.clamp(camera.position.y,.15,2.66);
+          camera.position.y=THREE.MathUtils.clamp(camera.position.y,Math.min(0,actor.position.y)+.15,2.66);
           camera.lookAt(actor.position.x,actor.position.y+viewHeight()*.72,actor.position.z);
         }
         if (snapshot?.phase === 'chase-intro' && snapshot.time<2.5 && !reducedMotion.matches) {

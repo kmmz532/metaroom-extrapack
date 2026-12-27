@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { perceivedPhase, junctionBacktrack } from './game.js';
 import { beamAim, createEquipment } from './item-draw.js';
 import { createStamina } from './api/index.js';
@@ -48,6 +49,28 @@ const HELP_DELAY = 10; // 指示がないとき、プレイヤーが自分で探
 const ACT_PAUSE = 1.2;
 const SHUTTER_SECONDS = 0.3; // クローゼットの扉が開くのを待ってから出入りする
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const sameFloor = (a, b) => ((a.y ?? 0) < -1) === ((b.y ?? 0) < -1);
+// A walk between a cellar and the hotel goes by way of the stair's two ends.
+export function byStair(intent, at, rooms) {
+  const goal = intent.goal;
+  const down = (p) => (p.y ?? 0) < -1;
+  const inRoom = (room, p) => contains(room.bounds, p);
+  const room = goal && rooms.find((r) => r.stair && (down(at) || (at.y ?? 0) < -0.05 ? inRoom(r, at) : down(goal) && inRoom(r, goal)));
+  if (!room) return intent;
+  const { head, foot } = room.stair;
+  const y = at.y ?? 0;
+  const onStair = y < -0.05 && y > -2.2;
+  const goingDown = down(goal);
+  if (!onStair && goingDown === (y <= -2.2)) return intent;
+  // Walk to the near end first, then along the flight to the far one.
+  const [near, far] = goingDown ? [head, foot] : [foot, head];
+  // Lined up with the flight anywhere between its ends; turning back would circle at the first step.
+  const dx = far.x - near.x, dz = far.z - near.z;
+  const along = THREE.MathUtils.clamp(((at.x - near.x) * dx + (at.z - near.z) * dz) / (dx * dx + dz * dz), 0, 1);
+  const lined = Math.hypot(at.x - near.x - dx * along, at.z - near.z - dz * along) < 0.3;
+  const via = onStair || lined ? far : near;
+  return { ...intent, goal: via, reach: 0.25, accept: undefined, rescue: false };
+}
 const terminal = (phase) => phase === 'failed' || phase === 'complete';
 const HARD_SILENT_CUES = new Set(['warning', 'hush', 'rebound', 'chase', 'safe']);
 const inDanger = (phase) => ['warning', 'passing', 'rebound'].includes(phase);
@@ -200,6 +223,7 @@ export function createCompanionGame({ room, session, paused, join, leave, act, m
     let nextOrder = order;
     const base = { room, hotelHidden: false, hotelHeld: '', hotelBeam: false }; // hotelHeld は持ちたい物、hotelBeam は点けたいか
     const finish = (intent) => {
+      intent = byStair(intent, at, rooms);
       if (difficultyOf(s) === 'hard') {
         const moving = intent.goal && distance(at, intent.goal) > (intent.reach ?? .45);
         if (moving && !intent.crouch && !stamina.exhausted) intent = { ...intent, moveSpeed: stamina.speed(dt, intent.run), rescue: false };
@@ -526,7 +550,7 @@ export function createCompanionGame({ room, session, paused, join, leave, act, m
     }
     if (task) {
       const ok = (p) => task.kind !== 'key' && task.kind !== 'side-key' || reachable(frontier, p, task.target, s);
-      if (distance(at, task.target) <= 0.9 && ok(at)) {
+      if (distance(at, task.target) <= 0.9 && sameFloor(at, task.target) && ok(at)) {
         begin(task, s.room, at);
         pause = ACT_PAUSE;
         return finish({ face: task.target });
@@ -558,6 +582,7 @@ export function createCompanionGame({ room, session, paused, join, leave, act, m
     const { state, rooms } = session();
     return {
       boxes: () => rooms.flatMap((room) => boxes(room, state)).filter((box) => !box.crouchPass),
+      supports: () => rooms.flatMap((room) => room.supports),
       bounds: {
         minX: Math.min(...rooms.map((r) => r.bounds.minX)), maxX: Math.max(...rooms.map((r) => r.bounds.maxX)),
         minZ: Math.min(...rooms.map((r) => r.bounds.minZ)), maxZ: Math.max(...rooms.map((r) => r.bounds.maxZ))

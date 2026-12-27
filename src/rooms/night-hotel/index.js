@@ -1,3 +1,4 @@
+import { CELLAR, buildCellar } from './basement.js';
 import { dresserPlacement, furnishRoom, mazePartitions, numberedDoorClearances, serviceLeverPlacement, guestAccessoryPlacement } from './layout.js';
 import { dresserProps, drawerPose, looseKeyPose, guestKeyPose } from './surface-props.js';
 import { BEND_Z, canonicalPoint, canonicalBounds } from './world-map.js';
@@ -507,12 +508,13 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
   const sideWalls=new Map();
   const closetSlots = slotsFor(plan, DEPTH);
   const reserved = closetSlots.map(closetClearance);
-  if(plan.lever)reserved.push(serviceLeverPlacement(DEPTH).clearance);
+  // The stair opening and the step onto it stay free of furniture.
+  if(plan.basement){const o=CELLAR.opening;reserved.push({...o,maxZ:o.maxZ+1.1});}
   reserved.push(...numberedDoorClearances(layout,plan.mirror));
   const solid = (cx, cz, w, d) => ({
     minX: x + cx - w / 2, maxX: x + cx + w / 2, minZ: z + cz - d / 2, maxZ: z + cz + d / 2
   });
-  floorSurface(group,floorMaterial,WIDTH,DEPTH);
+  if(!plan.basement)floorSurface(group,floorMaterial,WIDTH,DEPTH);
   const roof=new THREE.Group();group.add(roof);
   box(roof, serviceWalls ? palette.serviceCeiling : palette.ceiling, 0, HEIGHT + 0.05, 0, WIDTH, 0.1, DEPTH);
 
@@ -632,8 +634,8 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
     powerPanel={handle,led,ledMat,target:{x:x+panelX*plan.mirror,z:z+DEPTH/2-.85}};
   }
   if(plan.lever){
-    const {x:px,z:pz,targetZ,yaw}=serviceLeverPlacement(DEPTH);
-    const panel=new THREE.Group();panel.position.set(px,1.28,pz);panel.rotation.y=yaw;group.add(panel);
+    const {x:px,y:py,z:pz,targetZ,yaw}=serviceLeverPlacement(DEPTH);
+    const panel=new THREE.Group();panel.position.set(px,py+1.28,pz);panel.rotation.y=yaw;group.add(panel);
     box(panel,palette.dark,0,0,0,.48,.62,.16);
     box(panel,palette.trim,0,0,.09,.41,.55,.035);
     for(const sx of [-1,1])for(const sy of [-1,1])box(panel,palette.gold,sx*.165,sy*.23,.115,.025,.025,.015);
@@ -645,7 +647,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
     box(panel,palette.wood,0,-.35,.09,.39,.055,.075);
     const exitLed=new THREE.MeshBasicMaterial({color:0x8a3021});
     box(group,exitLed,localExit,2.53,-DEPTH/2+.16,.18,.08,.035);
-    circuits.push({index:0,handle,ledMat,exitLed,target:{x:x+px*plan.mirror,z:z+targetZ}});
+    circuits.push({index:0,handle,ledMat,exitLed,target:{x:x+px*plan.mirror,y:py,z:z+targetZ}});
   }
   // A dresser, drawer pulls, a book and a small framed picture.
   const {x:tableX,z:tableZ}=dresserPlacement(plan,DEPTH,WIDTH,bend);
@@ -1022,7 +1024,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
         bookRow(shelfGroup,palette,.50,y-.1325,0,.90,number*97+shelf*31+Math.round(dz*10)+500);
       }
     }
-  } else if (plan.layout === 'storage') {
+  } else if (plan.layout === 'storage' && !plan.basement) {
     for (let i = 0; i < 3; i++) {
       const dz = -2.9 + i * 0.75;
       const height=.55+(i%2)*.4;
@@ -1223,6 +1225,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
       ...[...colliders.filter(c=>!(c.topY<1.3)),...closets.map(c=>c.collider)].filter(near).map(b=>({z:(b.minZ+b.maxZ)/2-z,half:(b.maxZ-b.minZ)/2+.06})),
       ...circuits.filter(c=>(c.target.x-x)*plan.mirror*side>1).map(c=>({z:c.target.z-z,half:.42}))];
     if(side>0)taken[side].push({z:windowZ,half:1.0});
+    if(plan.basement&&side<0)taken[side].push({z:.8,half:2.4});
     if(bend&&side>0||layout.junction&&side<0)taken[side].push({z:turnZ,half:1.0});
   }
   dressRoom(kit,{layout:plan.layout,number,mirror:plan.mirror,group,roof,sideWalls,palette,bulb:bulbMaterial,width:WIDTH,depth:DEPTH,taken});
@@ -1268,9 +1271,20 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
   };
   creature.userData.animateChase=(time,options)=>rigs.get('chase')?.userData.animate(time,options);
   creature.userData.animatePresence=(time,options)=>rigs.get(creatureKind)?.userData.animate(time,options);
+  const floorSupports=[];
+  let stair=null;
+  if(plan.basement){
+    // Upstairs props do not reach into the cellar.
+    for(const c of colliders)c.minY??=-.05;
+    const cellar=buildCellar({group,palette,width:WIDTH,depth:DEPTH,box,solid,
+      crate:(cx,base,cz,w,h,d)=>plankCrate(kit,group,palette,cx,base,cz,w,h,d),
+      cut(full,cx,cz,w,d,minY,maxY){cutPart(full,cx,cz,w,d,maxY,false);cutaways.at(-1).bounds.min.y=minY;}});
+    colliders.push(...cellar.colliders);floorSupports.push(...cellar.supports);
+    stair=cellar.stair;
+  }
   if (plan.mirror === -1) group.scale.x = -1;
   const worldX = (localX) => x + localX * plan.mirror;
-  if (plan.mirror === -1) for (const c of [...colliders, ...closets.map((c) => c.collider), ...(bedCollider ? [bedCollider] : []), ...(turnCollider?[turnCollider]:[])]) {
+  if (plan.mirror === -1) for (const c of [...colliders, ...closets.map((c) => c.collider), ...(bedCollider ? [bedCollider] : []), ...(turnCollider?[turnCollider]:[]), ...floorSupports]) {
     [c.minX, c.maxX] = [2 * x - c.maxX, 2 * x - c.minX];
   }
   for (const desk of desks) {
@@ -1308,11 +1322,12 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
     drawerTarget: { x: worldX(tableX - 0.90), z: z + tableZ },
     batteryTarget: { x: worldX(tableX - 0.70), z: z + tableZ + props.battery.z },
     lootTarget: plan.lootDrawer>=0 ? drawers[plan.lootDrawer].target : { x: worldX(tableX - 0.75), z: z + tableZ + (plan.chest?props.chest.z:props.loot.z) },
-    supports: [...colliders, ...(bedCollider ? [bedCollider] : [])].filter(c => Number.isFinite(c.topY)),
+    stair: stair&&{head:{x:x+stair.head.x*plan.mirror,z:z+stair.head.z},foot:{x:x+stair.foot.x*plan.mirror,z:z+stair.foot.z}},
+    supports: [...floorSupports, ...colliders, ...(bedCollider ? [bedCollider] : [])].filter(c => Number.isFinite(c.topY)),
     centre: { x, z }, layout,
     surfaceAt(position){
       const at=group.worldToLocal(new THREE.Vector3().copy(position));
-      if(at.y<.3&&rugAreas.some(r=>Math.abs(at.x-r.x)<=r.w/2&&Math.abs(at.z-r.z)<=r.d/2))return 'carpet';
+      if(at.y>-.3&&at.y<.3&&rugAreas.some(r=>Math.abs(at.x-r.x)<=r.w/2&&Math.abs(at.z-r.z)<=r.d/2))return 'carpet';
       return serviceWalls?'stone':'wood';
     }
   };
@@ -1363,6 +1378,7 @@ function placeRoomGeometry(room,p){
   if(Number.isFinite(item.yaw))item.yaw+=yaw;
  }
  for(const name of ['spawn','exit','thresholdExit','entrance','bedTarget','bedPosition','terminalTarget','keyTarget','drawerTarget','batteryTarget','lootTarget','sideKeyTarget'])point(room[name]);
+ point(room.stair?.head);point(room.stair?.foot);
  room.centre=p.world??room.centre;room.group.position.set(room.centre.x,0,room.centre.z);room.group.rotation.y=yaw;
  room.group.updateMatrixWorld(true);
  return room;
