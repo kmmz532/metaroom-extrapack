@@ -50,7 +50,7 @@ export function planRugs(layout,width,depth,obstacles){
 }
 export function buildRug(parent,palette,width,depth,z=0){
  const rug=new THREE.Group();rug.position.z=z;parent.add(rug);
- architecturalBox(rug,palette.carpet,0,.006,0,width,.012,depth,CARPET_TILE);
+ architecturalBox(rug,palette.carpet,0,.006,0,width-.008,.012,depth-.008,CARPET_TILE);
  const edge=.055;
  const border=(x,z,w,d)=>architecturalBox(rug,palette.rugBorder,x,.012,z,w,.008,d);
  for(const side of [-1,1]){
@@ -132,7 +132,7 @@ export function buildWall(parent,palette,wall,{x,z,length,thickness=.12,axis='x'
   // Base board, dado backing, chair rail and stepped cornice.
   layer(palette.wood,0,.47,.025,length,.94,.05);
   layer(palette.trim,0,.075,.057,length,.15,.065);
-  layer(palette.molding,0,.16,.064,length,.035,.048);
+  layer(palette.molding,0,.16,.064,length,.035,.058);
   layer(palette.trim,0,.925,.060,length,.12,.075);
   layer(palette.molding,0,.992,.073,length,.026,.065);
   if(!service){

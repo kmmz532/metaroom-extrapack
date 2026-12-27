@@ -43,7 +43,7 @@ export function createEntrance(parent, { box, mesh, wood, paper, pale, cloth, be
   function door(x, z) {
     const leaf = moving(root, x, ENTRANCE_LEAF_CENTER_Y, z);
     const w = ENTRANCE_LEAF_WIDTH, h = ENTRANCE_LEAF_HEIGHT, count = Math.round(w / .15);
-    box(leaf, paper, 0, 0, 0, w, h, .03);
+    box(leaf, paper, 0, 0, .002, w - .02, h - .02, .03);
     for (const end of [-1, 1]) {
       box(leaf, wood, 0, end * (h / 2 - .04), .03, w, .08, .09);
       box(leaf, wood, end * (w / 2 - .04), 0, .03, .08, h, .09);

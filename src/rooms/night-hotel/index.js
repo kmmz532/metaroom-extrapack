@@ -370,15 +370,15 @@ export function createDoor(parent, palette, { x = 0, z = 0, label = '001', mirro
   // Full-depth jamb and matching casings on both sides. The clear opening
   // and hinge remain unchanged; casing overlaps the wallpaper reveal.
   for (const side of [-1, 1]) {
-    box(frame, palette.trim, side * 0.67, 1.17, 0, 0.17, 2.34, 0.34);
+    box(frame, palette.trim, side * 0.67, 1.125, 0, 0.17, 2.25, 0.34);
     for(const face of [-1,1]){
-      box(frame,palette.wood,side*.735,1.20,face*.18,.17,2.40,.04);
+      box(frame,palette.wood,side*.735,1.1575,face*.18,.17,2.315,.046);
       box(frame,palette.gold,side*.625,1.15,face*.175,.018,2.28,.018);
     }
   }
   box(frame, palette.trim, 0, 2.34, 0, 1.48, 0.18, 0.34);
   for(const face of [-1,1]){
-    box(frame,palette.wood,0,2.39,face*.18,1.64,.15,.04);
+    box(frame,palette.wood,0,2.39,face*.18,1.64,.15,.046);
     box(frame,palette.gold,0,2.455,face*.205,1.64,.018,.018);
   }
   const pivot = new THREE.Group();
@@ -1179,7 +1179,7 @@ function* buildHotelRoomSteps(group, palette, number, plan, layout) {
   group.add(closet);
   // A hiding place is a physical occluder, not a cutaway furnishing.
   box(closet, palette.wood, -0.40, 1.12, 0, 0.10, 2.24, 1.36);
-  for (const side of [-1, 1]) box(closet, palette.wood, 0, 1.12, side * 0.65, 0.9, 2.24, 0.10);
+  for (const side of [-1, 1]) box(closet, palette.wood, .002, 1.12, side * 0.65, 0.896, 2.24, 0.10);
   box(closet, palette.trim, 0, 2.26, 0, 0.96, 0.14, 1.42);
   // Stepped cornice, fluted corner posts and panelled ends; the doorway stays clear.
   box(closet, palette.wood, 0, 2.345, 0, 1.0, .035, 1.46);

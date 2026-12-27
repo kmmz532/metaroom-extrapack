@@ -197,13 +197,14 @@ export function createWhichShoji(group) {
     };
     const wall = (x, z, w, d, [plasterZ, plasterDepth] = [z, d]) => {
       const full = cutPart(new THREE.Group(), x, plasterZ, w, plasterDepth, { low: true });
-      box(full, m.plaster, x, HEIGHT / 2, plasterZ, w, HEIGHT, plasterDepth);
+      // A half wall ends just inside the other half, so that their ends do not share a plane.
+      box(full, m.plaster, x, HEIGHT / 2, plasterZ, plasterDepth < d ? w - .008 : w, HEIGHT, plasterDepth);
       solid.push(collider(x, z, w, d));
       return full;
     };
-    const lintel = (x, z, w, d) => {
+    const lintel = (x, z, w, d, y = 2.46) => {
       const full = cutPart(new THREE.Group(), x, z, w, d, { minY: 2.18 });
-      box(full, m.plaster, x, 2.46, z, w, .54, d);
+      box(full, m.plaster, x, y, z, w, .54, d);
       return full;
     };
     // Rail, posts and skirting of one stretch, from local z a to b, of a side wall with an opening.
@@ -214,8 +215,8 @@ export function createWhichShoji(group) {
     };
     // Beams of the shared wall, seen from the room behind the door.
     const rearBeams = (full, x, w) => {
-      box(full, m.wood, x, 2.225, rear - .0875, w, .09, .135);
-      box(full, m.wood, x, 2.715, rear - .0625, w, .07, .125);
+      box(full, m.wood, x, 2.225, rear - .0875, w, .098, .135);
+      box(full, m.wood, x, 2.715, rear - .0625, w, .078, .125);
     };
     const rear = centre + ROOM_DEPTH / 2, front = centre - ROOM_DEPTH / 2;
     const incomingWidth = index > 0 ? doorWidth(currentPlan[index - 1]) : 0;
@@ -228,10 +229,10 @@ export function createWhichShoji(group) {
       overEntrance = wall(x, rear, w, .18, [rear - .045, .09]);
       box(overEntrance, m.wood, x, .05, rear - .10, w, .10, .03);
       rearBeams(overEntrance, x, w);
-      for (const [edge, at] of [[left, left + .035], [right, right - .035]]) if (Math.abs(edge) < HALF - .01) box(overEntrance, m.wood, at, 1.1, rear - .075, .07, 2.2, .09);
+      for (const [edge, at] of [[left, left + .031], [right, right - .031]]) if (Math.abs(edge) < HALF - .01) box(overEntrance, m.wood, at, 1.1, rear - .075, .07, 2.2, .09);
     }
     const rearCaps = openings.map(x => {
-      const over = lintel(x, rear - .045, incomingWidth, .09);
+      const over = lintel(x, rear - .045, incomingWidth, .09, 2.456);
       rearBeams(over, x, incomingWidth);
       if (x === 0) overEntrance = over;
       const cap = box(cutPart(new THREE.Group(), x, rear, incomingWidth, .18), m.dark, x, HEIGHT / 2, rear, incomingWidth, HEIGHT, .18);
@@ -282,7 +283,7 @@ export function createWhichShoji(group) {
       const x = side * (HALF + .06);
       const full = wall(x, centre, .16, ROOM_DEPTH);
       box(full, m.wood, side * (HALF - .03), .05, centre, .06, .10, ROOM_DEPTH);
-      box(full, m.wood, side * (HALF - .045), 2.45, centre, .09, .10, ROOM_DEPTH);
+      box(full, m.wood, side * (HALF - .045), 2.45, centre, .08, .10, ROOM_DEPTH);
       // The posts stand beside the windows.
       for (const offset of [-3.5, -2.36, -.84, .84, 2.36, 3.5]) box(full, m.wood, side * (HALF - .04), HEIGHT / 2, centre + offset, .10, HEIGHT, .10);
       // Fixed latticed windows; no exterior passage or fake collision gaps.
@@ -600,7 +601,7 @@ export function createWhichShoji(group) {
       const numberMaterial = plan.mode === 'puzzle' ? null : makeSign(index === ROOMS.length - 1 ? '出口' : roomKanji(index + 1), { wood: true, ruby: index === ROOMS.length - 1 ? '' : roomNumber(index + 1) });
       const view = { index, clues, numberMaterial, doors: [] }; roomViews.set(index, view);
       // This room's own number hangs over the way in, apart from the numbers of the doors ahead.
-      sign(overEntrance, '', 0, index ? 2.48 : 2.54, centre + ROOM_DEPTH / 2 - .19, .70, .29, Math.PI, makeSign(roomKanji(index), { wood: true, ruby: roomNumber(index), width: 384, height: 160 }));
+      sign(overEntrance, '', 0, index ? 2.48 : 2.54, centre + ROOM_DEPTH / 2 - .10, .70, .29, Math.PI, makeSign(roomKanji(index), { wood: true, ruby: roomNumber(index), width: 384, height: 160 }));
       const z = threshold(index);
       const positions = doorPositions(plan), width = doorWidth(plan);
       const frontPositions = bend ? positions.filter((_, i) => !correctDoor(plan, i)) : positions;
@@ -609,9 +610,9 @@ export function createWhichShoji(group) {
         box(cutPart(new THREE.Group(), x, z, w, .17, { low: true }), m.plaster, x, HEIGHT / 2, z, w, HEIGHT, .17);
         solid.push(collider(x, z, w, .2));
       }
-      const over = lintel(0, z, ROOM_WIDTH, .17);
-      box(over, m.wood, 0, 2.225, z, ROOM_WIDTH, .09, .30);
-      box(over, m.wood, 0, 2.715, z, ROOM_WIDTH, .07, .24);
+      const over = lintel(0, z, ROOM_WIDTH - .01, .188);
+      box(over, m.wood, 0, 2.225, z, ROOM_WIDTH - .02, .09, .30);
+      box(over, m.wood, 0, 2.713, z, ROOM_WIDTH - .02, .066, .24);
       currentPlan[index].crests.forEach((crest, doorIndex) => {
         const doorPlace = map.doorLocal(index, doorIndex);
         const side = doorPlace.side, doorGroup = new THREE.Group();
