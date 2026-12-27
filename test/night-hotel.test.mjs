@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, isEliminated, livingMembers, validSnapshot, doorIsOpen, openedDrawers, firstRoom, checkpoint, underBed, threatPosition, sweptThreatHits, PASS_TIME, closetCode, lockpickCount, lockpickTaken, sideOpen, sideKeyTaken, sideUnlocked, underDesk, chestOpen, CLOSET_PRESSURE, lootAccessible, roomUnpowered, powerRestored, threatDuration, stillness, threatExposes, circuitOn, finaleCount, finaleReady, objectiveReady } from '../src/plugins/night-hotel/game.js';
-import { planRoom, ROOM_COUNT, roomPositions, roomWidth, chaseTurnRoom } from '../src/rooms/night-hotel/room-plan.js';
+import { cellarRooms, planRoom, ROOM_COUNT, roomPositions, roomWidth, chaseTurnRoom } from '../src/rooms/night-hotel/room-plan.js';
 
 function advance(run) {
   const s = run.state;
@@ -727,9 +727,10 @@ test('chase catches individual players, revives them at 035 and fails only when 
 test('service-room lever replaces key search and synchronizes without expanding the snapshot',()=>{
  for(const difficulty of ['classic','hard']){
   const run=createRun(42,'host',1,0,difficulty);run.join('guest');
-  while(run.state.room<7)advance(run);
+  const cellar=cellarRooms(42)[0];
+  while(run.state.room<cellar)advance(run);
   const keysBefore=run.state.stats[1];
-  const plan=planRoom(42,7);
+  const plan=planRoom(42,cellar);
   assert.equal(plan.lever,true);assert.equal(plan.keyPlace,null);
   run.tick(40,{exposed:()=>[]});
   assert.equal(objectiveReady(run.state),false);
@@ -737,14 +738,14 @@ test('service-room lever replaces key search and synchronizes without expanding 
   assert.equal(run.act('guest','circuit',1),false);
   assert.equal(run.act('guest','circuit',0),true);
   assert.equal(run.act('host','circuit',0),false);
-  assert.equal(circuitOn(run.state,0,7),true);
+  assert.equal(circuitOn(run.state,0,cellar),true);
   assert.equal(circuitOn(run.state,0),false);
   assert.equal(run.state.d.length,ROOM_COUNT*2);
   assert.equal(run.state.stats[1],keysBefore);
-  assert.ok(validSnapshot({...run.snapshot(),start:1})); // The run starts at room 7 only to reach the lever; real runs start at checkpoints.
+  assert.ok(validSnapshot({...run.snapshot(),start:1})); // The run starts before a checkpoint only to reach the lever; real runs start at checkpoints.
   assert.ok(run.act('host','door'));run.tick(.8);
-  assert.equal(run.state.room,8);
-  assert.ok(circuitOn(run.state,0,7));
+  assert.equal(run.state.room,cellar+1);
+  assert.ok(circuitOn(run.state,0,cellar));
  }
 });
 

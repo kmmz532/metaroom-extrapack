@@ -20,6 +20,19 @@ export const isChaseRoom = n => n>=CHASE_START&&n<=CHASE_END;
 const TURN_WINDOWS=Object.freeze([[9,10],[12,13,15,17,19,20],[22,23,26,28,29],[36,37,39],[42,43,44,45,47,49]]);
 // Independent roll: changing the topology must not change the loot RNG stream.
 export function turnRooms(seed){return TURN_WINDOWS.map((rooms,i)=>rooms[Math.floor(random(seed^Math.imul(i+1,0x23a3b195))()*rooms.length)]);}
+// One or two release-lever cellars after room 015, at most one in each window, so never in
+// adjoining rooms. Rooms with a fixed role (large rooms, checkpoints, scripted threats and
+// power panels) and turns are left alone.
+const CELLAR_WINDOWS=Object.freeze([[17,20,22,23,26,29],[36,37,39,42,43,44,45,47,49]]);
+export function cellarRooms(seed){
+  const turns=turnRooms(seed);
+  const picked=CELLAR_WINDOWS.map((window,i)=>{
+    const rooms=window.filter(number=>!turns.includes(number));
+    return rooms[Math.floor(random(seed^Math.imul(i+1,0x6c8e9cf5))()*rooms.length)];
+  });
+  const roll=random(seed^0x1f83d9ab)();
+  return roll<.5?picked:[picked[roll<.75?0:1]];
+}
 export const roomDepth = (layout) => ({ turn:9, finale: 15, chase: 12, reception: 9, bedroom: 8, library: 10, gallery: 9, storage: 7.6, maze: 12, ballroom: 15, corridor: CORRIDOR.depth * 3 })[layout];
 export const roomWidth = (layout) => layout === 'corridor' ? CORRIDOR.width : ['ballroom','finale'].includes(layout) ? 10.4 : 6.4;
 
@@ -85,7 +98,7 @@ export function planRoom(seed, number) {
   // Geometry variation must not silently remove hiding places, power or key mechanics.
   if(turnRooms(seed).includes(number))Object.assign(plan,{layout:'turn',tableZ:2.1});
   // A small service-room objective, independent of difficulty. No new state field.
-  if(number===7 || number===45&&plan.layout!=='turn')Object.assign(plan,{layout:'storage',lever:true,basement:true,keyPlace:null,keyDrawer:-1,tableZ:0,powerPanel:false,threat:null,dark:false,closets:0,battery:true});
+  if(cellarRooms(seed).includes(number))Object.assign(plan,{layout:'storage',lever:true,basement:true,keyPlace:null,keyDrawer:-1,tableZ:0,powerPanel:false,threat:null,dark:false,closets:0,battery:true});
   if(number===ROOM_COUNT)Object.assign(plan,{layout:'finale',threat:'echo',keyPlace:null,keyDrawer:-1,closets:4,mirror:1,tableZ:0,powerPanel:false,loot:null,lootDrawer:-1,chest:false,dark:false});
   return plan;
 }
