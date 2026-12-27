@@ -342,15 +342,18 @@ export default function nightHotel({ roomGroup, entrance, returnPosition, extraE
         if (now - lastKnock < 250) return;
         const canvas = context.render.renderer.domElement;
         const rect = canvas.getBoundingClientRect();
+        const eye = camera.getWorldPosition(new THREE.Vector3());
         const pointer = document.pointerLockElement === canvas ? new THREE.Vector2() : new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1, 1-(event.clientY-rect.top)/rect.height*2);
         const doors = inHotel() ? rooms.flatMap(room => room ? [room.door, room.rear, ...(room.decoys ?? [room.decoy]), ...(room.sideDoors ?? [])] : []) : entrances.filter(entry => entry.room === portal.room()).map(entry => entry.gate);
         // Avoid traversing the entire world for clicks with no nearby knockable door.
         const nearbyDoors = doors.filter(door => door && distance(actor.position, door.frame.getWorldPosition(knockDoorPosition)) <= 3.5);
         if (!nearbyDoors.length) return;
         const frames = new Set(nearbyDoors.map(door => door.frame));
-        knockRay.setFromCamera(pointer, camera);
+        // VR では、コントローラーから出る光線で指す
+        if (event.ray) { knockRay.set(event.ray.origin, event.ray.direction); knockRay.camera = camera; }
+        else knockRay.setFromCamera(pointer, camera);
         // Bound the ray to the nearby door range; retain scene occlusion checks.
-        knockRay.far = camera.position.distanceTo(actor.position) + 2.5;
+        knockRay.far = eye.distanceTo(actor.position) + 2.5;
         const hit = knockRay.intersectObject(scene, true).find(item => {
           for (let node = item.object; node; node = node.parent) {
             if (!node.visible || node === actor) return false;
